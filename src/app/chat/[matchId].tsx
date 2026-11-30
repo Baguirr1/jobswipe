@@ -153,7 +153,7 @@ export default function ChatScreen() {
             contentContainerClassName="p-4 flex-grow"
             onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
             ListEmptyComponent={
-              <Text className="mt-10 text-center text-gray-400">Say hi 👋</Text>
+              <Text className="mt-10 text-center text-gray-500">Say hi 👋</Text>
             }
             renderItem={({ item }) => <Bubble message={item} mine={item.sender_id === profile?.id} />}
           />
@@ -164,7 +164,7 @@ export default function ChatScreen() {
             value={draft}
             onChangeText={setDraft}
             placeholder="Message"
-            placeholderTextColor="#9CA3AF"
+            placeholderTextColor="#4B5563"
             multiline
             maxLength={4000}
             className="max-h-32 min-h-11 flex-1 rounded-3xl bg-gray-100 px-4 py-2.5 text-base"

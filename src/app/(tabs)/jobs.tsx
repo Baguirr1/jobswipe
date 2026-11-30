@@ -110,7 +110,7 @@ export default function RecruiterJobsScreen() {
                 >
                   <View className="flex-row items-center">
                     <Users size={16} color="#6C47FF" />
-                    <Text className="ml-1.5 text-sm font-semibold text-brand">
+                    <Text className="ml-1.5 text-sm font-semibold text-brand-dark">
                       Review applicants ({count})
                     </Text>
                   </View>

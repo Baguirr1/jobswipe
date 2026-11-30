@@ -49,8 +49,8 @@ export function Field({ label, ...props }: TextInputProps & { label?: string }) 
     <View className="mb-4">
       {label ? <Text className="mb-1.5 text-sm font-medium text-gray-700">{label}</Text> : null}
       <TextInput
-        placeholderTextColor="#9CA3AF"
-        className={`rounded-xl border border-gray-200 bg-white px-4 text-base text-gray-900 ${
+        placeholderTextColor="#6B7280"
+        className={`rounded-xl border border-gray-500 bg-white px-4 text-base text-gray-900 ${
           props.multiline ? 'min-h-32 py-3' : 'h-12'
         }`}
         textAlignVertical={props.multiline ? 'top' : 'center'}
@@ -66,9 +66,9 @@ export function PasswordField({ label, ...props }: Omit<TextInputProps, 'secureT
   return (
     <View className="mb-4">
       {label ? <Text className="mb-1.5 text-sm font-medium text-gray-700">{label}</Text> : null}
-      <View className="h-12 flex-row items-center rounded-xl border border-gray-200 bg-white">
+      <View className="h-12 flex-row items-center rounded-xl border border-gray-500 bg-white">
         <TextInput
-          placeholderTextColor="#9CA3AF"
+          placeholderTextColor="#6B7280"
           className="h-12 flex-1 px-4 text-base text-gray-900"
           secureTextEntry={!visible}
           autoCapitalize="none"
@@ -126,7 +126,7 @@ export function Tag({ label, highlighted }: { label: string; highlighted?: boole
     <View
       className={`mb-2 mr-2 rounded-full px-3 py-1.5 ${highlighted ? 'bg-brand-light' : 'bg-gray-100'}`}
     >
-      <Text className={`text-xs font-medium ${highlighted ? 'text-brand' : 'text-gray-700'}`}>
+      <Text className={`text-xs font-medium ${highlighted ? 'text-brand-dark' : 'text-gray-700'}`}>
         {label}
       </Text>
     </View>

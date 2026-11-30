@@ -62,9 +62,9 @@ export function SkillSelector({
           onChangeText={setCustom}
           onSubmitEditing={addCustom}
           placeholder="Add another skill"
-          placeholderTextColor="#9CA3AF"
+          placeholderTextColor="#6B7280"
           returnKeyType="done"
-          className="h-11 flex-1 rounded-xl border border-gray-200 bg-white px-4 text-base"
+          className="h-11 flex-1 rounded-xl border border-gray-500 bg-white px-4 text-base"
         />
         <Pressable
           onPress={addCustom}
@@ -74,7 +74,7 @@ export function SkillSelector({
           <Plus size={20} color="#fff" />
         </Pressable>
       </View>
-      <Text className="mt-2 text-xs text-gray-400">
+      <Text className="mt-2 text-xs text-gray-600">
         {value.length}/{max} selected
       </Text>
     </View>

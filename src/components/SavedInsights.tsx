@@ -176,7 +176,7 @@ export function SavedInsights({ saved, profile }: { saved: SavedJob[]; profile: 
           <Text className="text-base font-bold text-gray-900">Insights</Text>
           <Text className="text-xs text-gray-500" numberOfLines={1}>{headline}</Text>
         </View>
-        {open ? <ChevronUp size={18} color="#9CA3AF" /> : <ChevronDown size={18} color="#9CA3AF" />}
+        {open ? <ChevronUp size={18} color="#6B7280" /> : <ChevronDown size={18} color="#6B7280" />}
       </Pressable>
 
       {open ? (
@@ -232,7 +232,7 @@ export function SavedInsights({ saved, profile }: { saved: SavedJob[]; profile: 
                     <Text className="ml-2 text-sm font-bold text-gray-900">{usdK(valueOf(b))}</Text>
                   </View>
                 ))}
-                <Text className="mt-1 text-xs text-gray-400">
+                <Text className="mt-1 text-xs text-gray-600">
                   {home ? `Pay at ${home} prices` : 'Pay in US-average dollars'}, using BEA {RPP_YEAR} Regional Price Parities by
                   state. Remote jobs aren’t included.
                 </Text>
@@ -255,7 +255,7 @@ export function SavedInsights({ saved, profile }: { saved: SavedJob[]; profile: 
                     </View>
                   ))}
                 </View>
-                <Text className="text-xs text-gray-400">Required by your saved jobs, missing from your profile.</Text>
+                <Text className="text-xs text-gray-600">Required by your saved jobs, missing from your profile.</Text>
               </>
             ) : (
               <Text className="text-sm text-gray-500">Your profile covers the skills your saved jobs ask for.</Text>
@@ -272,7 +272,7 @@ function Stat({ label, value, caption }: { label: string; value: string; caption
     <View className="flex-1 rounded-2xl bg-gray-50 px-4 py-3">
       <Text className="text-xs font-medium text-gray-500">{label}</Text>
       <Text className="mt-0.5 text-xl font-extrabold text-gray-900">{value}</Text>
-      <Text className="text-xs text-gray-400" numberOfLines={1}>{caption}</Text>
+      <Text className="text-xs text-gray-600" numberOfLines={1}>{caption}</Text>
     </View>
   );
 }

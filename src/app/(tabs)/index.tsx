@@ -14,6 +14,7 @@ import { usePersistedFilters } from '@/hooks/usePersistedFilters';
 import { useSwipeQueue } from '@/hooks/useSwipeQueue';
 import { getRecommendedJobs, swipeJob, undoSwipe } from '@/lib/api';
 import { backfillJobEmbeddings, embedMyProfile } from '@/lib/embeddings';
+import { formatPay } from '@/lib/format';
 import type { RecommendedJob, SwipeDirection } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 
@@ -118,7 +119,7 @@ export default function DiscoverScreen() {
             onPress={() => setFiltersOpen(true)}
             accessibilityRole="button"
             accessibilityLabel={`Filters${filterCount ? `, ${filterCount} active` : ''}`}
-            className={`h-10 w-10 items-center justify-center rounded-full ${
+            className={`h-11 w-11 items-center justify-center rounded-full ${
               filterCount ? 'bg-brand' : 'bg-white'
             }`}
           >
@@ -128,7 +129,7 @@ export default function DiscoverScreen() {
             onPress={feed.refresh}
             accessibilityRole="button"
             accessibilityLabel="Refresh recommendations"
-            className="h-10 w-10 items-center justify-center rounded-full bg-white"
+            className="h-11 w-11 items-center justify-center rounded-full bg-white"
           >
             <RefreshCw size={18} color="#6B7280" />
           </Pressable>
@@ -141,13 +142,22 @@ export default function DiscoverScreen() {
             <Pressable
               key={chip}
               onPress={() => setFiltersOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`${chip}. Edit filters`}
+              hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
               className="mb-1 mr-2 rounded-full bg-brand-light px-3 py-1"
             >
-              <Text className="text-xs font-semibold text-brand">{chip}</Text>
+              <Text className="text-xs font-semibold text-brand-dark">{chip}</Text>
             </Pressable>
           ))}
-          <Pressable onPress={() => setFilters(NO_FILTERS)} accessibilityRole="button" className="mb-1">
-            <Text className="text-xs font-semibold text-gray-500">Clear</Text>
+          <Pressable
+            onPress={() => setFilters(NO_FILTERS)}
+            accessibilityRole="button"
+            accessibilityLabel="Clear filters"
+            hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+            className="mb-1"
+          >
+            <Text className="text-xs font-semibold text-gray-800">Clear</Text>
           </Pressable>
         </View>
       ) : null}
@@ -181,7 +191,8 @@ export default function DiscoverScreen() {
             keyExtractor={getKey}
             likeLabel={topIsImported ? 'SAVE' : 'APPLY'}
             renderFront={(job) => <JobCardFront job={job} me={profile} />}
-            renderBack={(job) => <JobCardBack job={job} me={profile} />}
+            renderBack={(job, { flip }) => <JobCardBack job={job} me={profile} onFlip={flip} />}
+            getAccessibilityLabel={jobCardLabel}
             onSwipe={feed.swipe}
             emptyComponent={
               filterCount ? (
@@ -199,7 +210,7 @@ export default function DiscoverScreen() {
       </View>
 
       {(feed.items.length > 0 || feed.canUndo) && (
-        <View className="flex-row items-center justify-center gap-6 pb-3 pt-2">
+        <View className="flex-row items-center justify-center gap-6 pb-4 pt-2">
           <Pressable
             onPress={feed.undo}
             disabled={!feed.canUndo}
@@ -238,13 +249,6 @@ export default function DiscoverScreen() {
         </View>
       )}
 
-      {feed.items.length > 0 ? (
-        <Text className="px-6 pb-4 text-center text-xs font-medium text-gray-800">
-          {topIsImported
-            ? 'External listing · swipe right to save, apply on their site'
-            : `Quick apply · swipe right to send ${top.company_name} your profile`}
-        </Text>
-      ) : null}
       </View>
       <FilterSheet
         visible={filtersOpen}
@@ -294,4 +298,12 @@ function ActionButton({
     <Text className="mt-2 text-xs font-semibold text-gray-800">{label}</Text>
     </View>
   );
+}
+
+/** What a screen reader announces for the front of a job card. */
+function jobCardLabel(job: RecommendedJob) {
+  const match = job.match_score_percentage != null ? `${Math.round(job.match_score_percentage)}% match` : null;
+  return [`${job.title} at ${job.company_name}`, job.location, formatPay(job).text, match]
+    .filter(Boolean)
+    .join('. ');
 }

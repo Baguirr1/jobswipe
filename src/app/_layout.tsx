@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { hasAcceptedCurrentPrivacy } from '@/components/PrivacyStatement';
 import { Button } from '@/components/ui';
+import { WebAnalytics } from '@/components/WebAnalytics';
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 
 export default function RootLayout() {
@@ -17,6 +18,7 @@ export default function RootLayout() {
         <AuthProvider>
           <StatusBar style="dark" />
           <RootNavigator />
+          <WebAnalytics />
         </AuthProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
