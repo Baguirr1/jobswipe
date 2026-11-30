@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -21,6 +22,7 @@ interface AuthContextValue {
   /** True until the initial session (and profile, if signed in) has loaded. */
   loading: boolean;
   refreshProfile: () => Promise<void>;
+  setProfileLocal: (next: Profile) => void;
   signOut: () => Promise<void>;
 }
 
@@ -35,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Only the newest request may write state, so a slow response for a previous
   // user (or a superseded reload) can't overwrite the current profile.
   const latestRequest = useRef(0);
+  const activeUserId = useRef<string | undefined>(undefined);
 
   const loadProfile = useCallback(async (userId: string | undefined) => {
     const request = ++latestRequest.current;
@@ -60,12 +63,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data }) => {
+      activeUserId.current = data.session?.user.id;
       setSession(data.session);
       await loadProfile(data.session?.user.id);
       setInitializing(false);
     });
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
+      activeUserId.current = next?.user.id;
       setSession(next);
       // Token refreshes don't change the user; skip the extra round trip.
       if (event !== 'TOKEN_REFRESHED') {
@@ -83,16 +88,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => sub.subscription.unsubscribe();
   }, [loadProfile]);
 
-  const value: AuthContextValue = {
+  const userId = session?.user.id;
+  const refreshProfile = useCallback(() => loadProfile(userId), [loadProfile, userId]);
+  const setProfileLocal = useCallback((next: Profile) => {
+    // A save can finish after the user signs out or switches accounts.
+    if (next.id !== activeUserId.current) return;
+    latestRequest.current++;
+    setProfile(next);
+    setProfileError(null);
+    setProfileLoading(false);
+  }, []);
+  const signOut = useCallback(async () => {
+    await supabase.auth.signOut();
+  }, []);
+
+  const loading = initializing || (!!session && !profile && profileLoading);
+  const value = useMemo<AuthContextValue>(() => ({
     session,
     profile,
     profileError,
-    loading: initializing || (!!session && !profile && profileLoading),
-    refreshProfile: () => loadProfile(session?.user.id),
-    signOut: async () => {
-      await supabase.auth.signOut();
-    },
-  };
+    loading,
+    refreshProfile,
+    setProfileLocal,
+    signOut,
+  }), [session, profile, profileError, loading, refreshProfile, setProfileLocal, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

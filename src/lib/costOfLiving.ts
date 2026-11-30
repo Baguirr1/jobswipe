@@ -125,10 +125,25 @@ const stateTokenPattern = new RegExp(
   'gi',
 );
 
+// Saved-job rows call this on every render, so remember results per location string.
+const STATE_CACHE_LIMIT = 500;
+const stateCache = new Map<string, string | null>();
+
 export function stateFromLocation(location: string | null | undefined): string | null {
   if (!location) return null;
 
+  const cached = stateCache.get(location);
+  if (cached !== undefined) return cached;
+
+  const state = parseStateFromLocation(location);
+  if (stateCache.size >= STATE_CACHE_LIMIT) stateCache.clear();
+  stateCache.set(location, state);
+  return state;
+}
+
+function parseStateFromLocation(location: string): string | null {
   let state: string | null = null;
+  // matchAll clones the global regex, so the shared pattern's lastIndex is never touched.
   for (const [, name, code] of location.matchAll(stateTokenPattern)) {
     if (name) {
       const normalizedName = name.toLowerCase();
@@ -158,13 +173,21 @@ export function adjustForCostOfLiving(
   return { state, rpp, adjusted };
 }
 
+// Code -> display name, built once. The first name for a code wins, matching insertion order.
+const stateNamesByCode = new Map<string, string>();
+for (const [name, code] of Object.entries(stateCodesByName)) {
+  if (stateNamesByCode.has(code)) continue;
+  stateNamesByCode.set(
+    code,
+    name === 'district of columbia'
+      ? 'District of Columbia'
+      : name.replace(/\b\w/g, (ch) => ch.toUpperCase()),
+  );
+}
+
 /** "North Carolina" for "NC". */
 export function stateName(code: string): string {
-  const entry = Object.entries(stateCodesByName).find(([, c]) => c === code);
-  if (!entry) return code;
-  return entry[0] === 'district of columbia'
-    ? 'District of Columbia'
-    : entry[0].replace(/\b\w/g, (ch) => ch.toUpperCase());
+  return stateNamesByCode.get(code) ?? code;
 }
 
 /** Every state with price data, sorted by name, for pickers. */
