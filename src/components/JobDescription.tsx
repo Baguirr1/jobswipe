@@ -90,7 +90,7 @@ export function JobDescription({ text, compact = false }: { text?: string | null
             <Text className={`${compact ? 'text-sm' : 'text-base'} mb-1 font-bold text-gray-900`}>{inline(b.text)}</Text>
           ) : b.kind === 'bullet' ? (
             <View className="mb-1 flex-row pl-1">
-              <Text className={`${body} w-5 text-gray-400`}>{b.marker}</Text>
+              <Text className={`${body} w-5 text-gray-500`}>{b.marker}</Text>
               <Text className={`${body} flex-1 text-gray-700`}>{inline(b.text)}</Text>
             </View>
           ) : (

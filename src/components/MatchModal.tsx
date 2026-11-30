@@ -28,8 +28,8 @@ export function MatchModal({
             <Heart size={56} color="#6C47FF" fill="#6C47FF" />
           </View>
           <Text className="mt-8 text-5xl font-black italic text-white">It’s a Match!</Text>
-          <Text className="mt-3 text-center text-lg text-white/90">{title}</Text>
-          <Text className="mt-1 text-center text-base text-white/70">{subtitle}</Text>
+          <Text className="mt-3 text-center text-lg text-white">{title}</Text>
+          <Text className="mt-1 text-center text-base text-white">{subtitle}</Text>
         </Animated.View>
         <View className="mt-12 w-full">
           <Button title="Send a message" onPress={onChat} className="bg-white" variant="secondary" />

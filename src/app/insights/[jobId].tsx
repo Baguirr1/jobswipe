@@ -114,7 +114,7 @@ function InsightsBody({ data }: { data: JobInsights }) {
         />
       </View>
 
-      <Text className="text-xs text-gray-400">
+      <Text className="text-xs text-gray-600">
         Reviewed {data.reviewed} of {data.applicants} applicants · {data.passes} passed on this job.
         Pull down to refresh.
       </Text>
@@ -124,7 +124,7 @@ function InsightsBody({ data }: { data: JobInsights }) {
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-400">{children}</Text>
+    <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-600">{children}</Text>
   );
 }
 
@@ -150,7 +150,7 @@ function BarList({
   total: number;
   empty: string;
 }) {
-  if (!rows.length || !total) return <Text className="text-sm text-gray-400">{empty}</Text>;
+  if (!rows.length || !total) return <Text className="text-sm text-gray-500">{empty}</Text>;
   return (
     <View>
       {rows.map((r) => {

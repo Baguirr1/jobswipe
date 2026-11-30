@@ -384,7 +384,7 @@ function SavedJobRow({
           </Text>
           <Text className="text-xs text-gray-500">{status}</Text>
         </View>
-        {expanded ? <ChevronUp size={18} color="#9CA3AF" /> : <ChevronDown size={18} color="#9CA3AF" />}
+        {expanded ? <ChevronUp size={18} color="#6B7280" /> : <ChevronDown size={18} color="#6B7280" />}
       </Pressable>
 
       <Text className={`mt-4 text-lg ${pay.estimated ? 'font-semibold text-gray-600' : 'font-bold text-gray-900'}`}>{pay.text}</Text>
@@ -454,7 +454,7 @@ function SavedJobRow({
             value={noteDraft}
             onChangeText={setNoteDraft}
             placeholder="e.g. Talked to Sarah, follow up Friday"
-            placeholderTextColor="#9CA3AF"
+            placeholderTextColor="#6B7280"
             multiline
             maxLength={1000}
             autoFocus
@@ -463,7 +463,7 @@ function SavedJobRow({
             textAlignVertical="top"
           />
           <View className="mt-2 flex-row items-center justify-end gap-2">
-            <Text className="mr-auto text-xs text-gray-400">Only you can see this · {noteDraft.length}/1000</Text>
+            <Text className="mr-auto text-xs text-gray-600">Only you can see this · {noteDraft.length}/1000</Text>
             <Pressable onPress={() => setEditingNote(false)} accessibilityRole="button" className="min-h-10 justify-center rounded-xl px-4">
               <Text className="text-sm font-semibold text-gray-600">Cancel</Text>
             </Pressable>
