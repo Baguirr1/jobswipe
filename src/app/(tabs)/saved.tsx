@@ -8,7 +8,7 @@ import {
   StickyNote,
   Trash2,
 } from 'lucide-react-native';
-import { useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useRef, useState } from 'react';
 import { FlatList, Linking, Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
 
 import { JobDescription } from '@/components/JobDescription';
@@ -62,9 +62,15 @@ const EMPTY: Record<Segment, { title: string; body: string }> = {
   },
 };
 
+function Separator() {
+  return <View className="h-4" />;
+}
+
 export default function SavedJobsScreen() {
-  const { profile, refreshProfile } = useAuth();
-  const homeState = profile?.home_state ?? null;
+  const { profile, setProfileLocal } = useAuth();
+  const profileId = profile?.id;
+  const [optimisticHome, setOptimisticHome] = useState<string | null | undefined>(undefined);
+  const homeState = optimisticHome === undefined ? profile?.home_state ?? null : optimisticHome;
   const [savingHome, setSavingHome] = useState(false);
   const [saved, setSaved] = useState<SavedJob[]>([]);
   const [segment, setSegment] = useState<Segment>('todo');
@@ -79,11 +85,11 @@ export default function SavedJobsScreen() {
   const [pending, setPending] = useState<SavedJob | null>(null);
 
   const load = useCallback(async () => {
-    if (!profile) return;
+    if (!profileId) return;
     const started = ++version.current;
     setRefreshing(true);
     try {
-      const rows = await getSavedJobs(profile.id);
+      const rows = await getSavedJobs(profileId);
       if (started !== version.current) return;
       // A job waiting out its undo window is still on the server; keep it hidden.
       const hidden = pendingRef.current?.item.job.id;
@@ -95,7 +101,7 @@ export default function SavedJobsScreen() {
       setRefreshing(false);
       setLoaded(true);
     }
-  }, [profile]);
+  }, [profileId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -103,10 +109,11 @@ export default function SavedJobsScreen() {
     }, [load]),
   );
 
-  const patch = (jobId: string, fields: Partial<SavedJob>) =>
+  const patch = useCallback((jobId: string, fields: Partial<SavedJob>) => {
     setSaved((prev) => prev.map((s) => (s.job.id === jobId ? { ...s, ...fields } : s)));
+  }, []);
 
-  const changeStage = async (item: SavedJob, stage: ApplicationStage) => {
+  const changeStage = useCallback(async (item: SavedJob, stage: ApplicationStage) => {
     if (stage === item.stage) return;
     version.current++;
     const now = new Date().toISOString();
@@ -121,9 +128,9 @@ export default function SavedJobsScreen() {
       patch(item.job.id, { stage: item.stage, tracked_at: item.tracked_at, applied_at: item.applied_at });
       showAlert('Couldn’t update', (e as Error).message);
     }
-  };
+  }, [patch]);
 
-  const saveNote = async (item: SavedJob, note: string): Promise<boolean> => {
+  const saveNote = useCallback(async (item: SavedJob, note: string): Promise<boolean> => {
     const trimmed = note.trim();
     if (trimmed === item.note) return true;
     version.current++;
@@ -136,7 +143,7 @@ export default function SavedJobsScreen() {
       showAlert('Couldn’t save the note', (e as Error).message);
       return false;
     }
-  };
+  }, [patch]);
 
   // Removal waits UNDO_MS before reaching the server, so "Undo" is just a
   // local restore. Only one removal is pending at a time; starting another (or
@@ -159,7 +166,7 @@ export default function SavedJobsScreen() {
     commitRemoval(p.item);
   }, [commitRemoval]);
 
-  const remove = (item: SavedJob) => {
+  const remove = useCallback((item: SavedJob) => {
     flushRemoval();
     version.current++;
     setSaved((prev) => prev.filter((s) => s.job.id !== item.job.id));
@@ -167,7 +174,7 @@ export default function SavedJobsScreen() {
     const timer = setTimeout(flushRemoval, UNDO_MS);
     pendingRef.current = { item, timer };
     setPending(item);
-  };
+  }, [flushRemoval]);
 
   const undoRemoval = () => {
     const p = pendingRef.current;
@@ -183,25 +190,31 @@ export default function SavedJobsScreen() {
   useFocusEffect(useCallback(() => flushRemoval, [flushRemoval]));
 
   const changeHomeState = async (state: string | null) => {
-    if (!profile) return;
+    if (!profileId || savingHome) return;
+    setOptimisticHome(state);
     setSavingHome(true);
     try {
-      await updateProfile(profile.id, { home_state: state });
-      await refreshProfile();
+      const next = await updateProfile(profileId, { home_state: state });
+      setProfileLocal(next);
     } catch (e) {
       showAlert('Couldn’t save where you live', (e as Error).message);
     } finally {
+      setOptimisticHome(undefined);
       setSavingHome(false);
     }
   };
 
-  const openApply = async (url: string) => {
+  const openApply = useCallback(async (url: string) => {
     try {
       await Linking.openURL(url);
     } catch {
       showAlert('Couldn’t open the listing', url);
     }
-  };
+  }, []);
+
+  const toggleExpand = useCallback((jobId: string) => {
+    setExpanded((cur) => (cur === jobId ? null : jobId));
+  }, []);
 
   const counts = { todo: 0, active: 0, closed: 0 };
   const stageCounts: Partial<Record<ApplicationStage, number>> = {};
@@ -223,7 +236,7 @@ export default function SavedJobsScreen() {
         contentContainerClassName="flex-grow p-5"
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor="#6C47FF" colors={['#6C47FF']} />}
-        ItemSeparatorComponent={() => <View className="h-4" />}
+        ItemSeparatorComponent={Separator}
         ListHeaderComponent={
           <>
             <View className="mb-4">
@@ -237,7 +250,10 @@ export default function SavedJobsScreen() {
                 <HomeStatePicker value={homeState} saving={savingHome} onChange={changeHomeState} />
               </View>
             ) : null}
-            <SavedInsights saved={saved} profile={profile} />
+            <SavedInsights
+              saved={saved}
+              profile={profile && optimisticHome !== undefined ? { ...profile, home_state: optimisticHome } : profile}
+            />
             <View className="mb-5 flex-row rounded-2xl bg-brand-light p-1.5">
               <SegmentButton label={`To apply (${counts.todo})`} selected={segment === 'todo'} onPress={() => setSegment('todo')} />
               <View className="w-1.5" />
@@ -270,11 +286,11 @@ export default function SavedJobsScreen() {
             item={item}
             homeState={homeState}
             expanded={expanded === item.job.id}
-            onToggleExpand={() => setExpanded((cur) => (cur === item.job.id ? null : item.job.id))}
+            onToggleExpand={toggleExpand}
             onApply={openApply}
-            onStage={(stage) => changeStage(item, stage)}
-            onSaveNote={(note) => saveNote(item, note)}
-            onRemove={() => remove(item)}
+            onStage={changeStage}
+            onSaveNote={saveNote}
+            onRemove={remove}
           />
         )}
       />
@@ -317,7 +333,7 @@ function SegmentButton({ label, selected, onPress }: { label: string; selected: 
   );
 }
 
-function SavedJobRow({
+const SavedJobRow = memo(function SavedJobRow({
   item,
   homeState,
   expanded,
@@ -330,11 +346,11 @@ function SavedJobRow({
   item: SavedJob;
   homeState: string | null;
   expanded: boolean;
-  onToggleExpand: () => void;
+  onToggleExpand: (jobId: string) => void;
   onApply: (url: string) => void;
-  onStage: (stage: ApplicationStage) => void;
-  onSaveNote: (note: string) => Promise<boolean>;
-  onRemove: () => void;
+  onStage: (item: SavedJob, stage: ApplicationStage) => void;
+  onSaveNote: (item: SavedJob, note: string) => Promise<boolean>;
+  onRemove: (item: SavedJob) => void;
 }) {
   // At most one inline panel (stage picker or "…" menu) is open at a time.
   const [panel, setPanel] = useState<'stages' | 'menu' | null>(null);
@@ -361,13 +377,13 @@ function SavedJobRow({
     setEditingNote(true);
   };
   const submitNote = async () => {
-    if (await onSaveNote(noteDraft)) setEditingNote(false);
+    if (await onSaveNote(item, noteDraft)) setEditingNote(false);
   };
 
   return (
     <View className="rounded-3xl border border-purple-100 bg-white p-5">
       <Pressable
-        onPress={onToggleExpand}
+        onPress={() => onToggleExpand(job.id)}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         accessibilityLabel={`${job.title} at ${job.company_name}. ${expanded ? 'Hide' : 'Show'} details`}
@@ -433,7 +449,7 @@ function SavedJobRow({
             <Pressable
               onPress={() => {
                 setFullDescription(false);
-                onToggleExpand();
+                onToggleExpand(job.id);
               }}
               accessibilityRole="button"
               accessibilityLabel={`Hide details for ${job.title}`}
@@ -538,7 +554,7 @@ function SavedJobRow({
                 key={s.value}
                 onPress={() => {
                   setPanel(null);
-                  onStage(s.value);
+                  onStage(item, s.value);
                 }}
                 accessibilityRole="radio"
                 accessibilityState={{ selected }}
@@ -569,7 +585,7 @@ function SavedJobRow({
           <Pressable
             onPress={() => {
               setPanel(null);
-              onRemove();
+              onRemove(item);
             }}
             accessibilityRole="button"
             accessibilityLabel={`Remove ${job.title} from saved jobs`}
@@ -582,4 +598,4 @@ function SavedJobRow({
       ) : null}
     </View>
   );
-}
+});

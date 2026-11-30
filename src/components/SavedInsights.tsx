@@ -84,12 +84,14 @@ interface Insights {
   remoteShare: number;
 }
 
-function computeInsights(saved: SavedJob[], profile: Profile | null): Insights {
+/** Separator for the normalized-skills memo key; skills are single-line. */
+const SKILL_SEP = '\n';
+
+function computeInsights(saved: SavedJob[], mySkills: ReadonlySet<string>, target: number | null): Insights {
   const pays: number[] = [];
   let estimatedCount = 0;
   const bestValue: Insights['bestValue'] = [];
   const skillCounts = new Map<string, { skill: string; count: number }>();
-  const mySkills = new Set((profile?.skills ?? []).map((s) => s.trim().toLowerCase()));
   let applied = 0;
   let heardBack = 0;
   let followUps = 0;
@@ -126,7 +128,6 @@ function computeInsights(saved: SavedJob[], profile: Profile | null): Insights {
     }
   }
 
-  const target = profile?.target_salary_min ?? null;
   return {
     medianPay: median(pays),
     payCount: pays.length,
@@ -146,7 +147,14 @@ function computeInsights(saved: SavedJob[], profile: Profile | null): Insights {
 
 export function SavedInsights({ saved, profile }: { saved: SavedJob[]; profile: Profile | null }) {
   const [open, setOpen] = useState(false);
-  const data = useMemo(() => computeInsights(saved, profile), [saved, profile]);
+  // Depend only on what computeInsights reads. Skills are keyed by content, so a
+  // profile refetch or a home-state change doesn't recompute the insights.
+  const skillsKey = (profile?.skills ?? []).map((s) => s.trim().toLowerCase()).join(SKILL_SEP);
+  const targetMin = profile?.target_salary_min ?? null;
+  const data = useMemo(
+    () => computeInsights(saved, new Set(skillsKey ? skillsKey.split(SKILL_SEP) : []), targetMin),
+    [saved, skillsKey, targetMin],
+  );
   if (!saved.length) return null;
 
   const home = profile?.home_state ?? null;
