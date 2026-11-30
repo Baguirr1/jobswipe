@@ -53,6 +53,11 @@ const SECTIONS: Section[] = [
       'We do not sell your data or use it for advertising. It is stored with Supabase, which hosts our database and sign-in. The web version of the app is served by Vercel. These providers process data only to run the service for us.',
   },
   {
+    heading: 'Usage statistics (web only)',
+    body:
+      'The web version uses Vercel Web Analytics to count visits. It records which pages are viewed and general information such as browser, device type and country. It does not use cookies and does not receive your profile, resume or messages. The iPhone and Android apps do not use it.',
+  },
+  {
     heading: 'On your device',
     body:
       'The app keeps you signed in and remembers your job filters on this device. Signing out removes your sign-in from the device.',

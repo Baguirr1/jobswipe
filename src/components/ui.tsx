@@ -27,7 +27,7 @@ export function Button({
     danger: 'bg-red-600 active:bg-red-700',
   }[variant];
   const solid = variant === 'primary' || variant === 'danger';
-  const text = solid ? 'text-white' : 'text-brand';
+  const text = solid ? 'text-white' : variant === 'secondary' ? 'text-brand-dark' : 'text-brand';
   return (
     <Pressable
       onPress={onPress}
