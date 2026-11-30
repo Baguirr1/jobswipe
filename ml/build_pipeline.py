@@ -2,7 +2,19 @@
 
 Usage (from jobswipe/):
     npx supabase db query --remote --read-only -f ml/export_swipes.sql > ml/data/swipes_raw.json
-    python ml/build_pipeline.py
+    python ml/build_pipeline.py                 # global model -> pipeline.joblib (/predict)
+    python ml/build_pipeline.py --per-user      # one model per job seeker and per recruiter
+    DATABASE_URL=... python ml/build_pipeline.py --per-user --from-db   # what Modal runs nightly
+
+Per-user models (--per-user): every job seeker and every recruiter with enough swipes
+gets their own copy of the same pipeline (JobFitFeatures -> StandardScaler ->
+LogisticRegression), trained only on their own swipes. Each one is checked against
+plain gte-small similarity on that person's most recent swipes (a time split, so
+the model is always tested on swipes it never saw), and is switched on only if
+it ranks them better (higher ROC AUC). Otherwise that person keeps gte-small
+order until a later nightly run shows their model winning. The result is
+user_models.json: plain numbers (scaler and coefficients) the app scores with,
+so no pickle and no Modal call is needed per deck.
 """
 import argparse
 import json
@@ -25,16 +37,44 @@ from pipeline_def import INPUT_COLUMNS, JobFitFeatures
 HERE = Path(__file__).resolve().parent
 DATA_PATH = HERE / "data" / "swipes_raw.json"
 OUTPUT_PATH = HERE / "pipeline.joblib"
+USER_MODELS_PATH = HERE / "data" / "user_models.json"
+EXPORT_SQL = HERE / "export_swipes.sql"
 SEED = 42
 
 
-def load_data(events_only=False):
-    raw = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+def load_rows(path=DATA_PATH):
+    """Every exported row (both sides) as a DataFrame."""
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
     rows = raw["rows"] if isinstance(raw, dict) else raw
-    df = pd.DataFrame(rows)
-    # Older exports have no source column: every row is a legacy join.
+    return _normalize(pd.DataFrame(rows))
+
+
+def fetch_rows(database_url):
+    """Run export_swipes.sql against the database (read-only), as the nightly job does."""
+    import psycopg
+    from psycopg.rows import dict_row
+
+    with psycopg.connect(database_url, row_factory=dict_row) as conn:
+        conn.execute("set transaction read only")
+        rows = conn.execute(EXPORT_SQL.read_text(encoding="utf-8")).fetchall()
+    return _normalize(pd.DataFrame(rows))
+
+
+def _normalize(df):
+    # Older exports have no source/side columns: every row is a seeker's legacy join.
     if "source" not in df:
         df["source"] = "legacy"
+    if "side" not in df:
+        df["side"] = "seeker"
+    if "user_key" not in df:
+        df["user_key"] = df["candidate_key"]
+    return df
+
+
+def load_data(events_only=False, df=None):
+    df = load_rows() if df is None else df
+    # The global /predict model is about job seekers' swipes only.
+    df = df[df["side"] == "seeker"].reset_index(drop=True)
     print("Rows by source:", df["source"].value_counts().to_dict())
     if events_only:
         df = df[df["source"] == "event"].reset_index(drop=True)
@@ -138,14 +178,141 @@ def evaluate_time_holdout(X, y, users, created_at):
             "metrics": metrics(y.iloc[test], model.predict_proba(X.iloc[test])[:, 1])}
 
 
+# --- per-user models ----------------------------------------------------------------------
+
+MIN_USER_SWIPES = 20   # fewer than this: too little to train and test one person's model
+MIN_EACH_LABEL = 3     # right AND left swipes needed, overall
+TEST_SHARE = 0.3       # the newest 30% of a person's swipes test their model...
+MIN_TEST = 6           # ...and never fewer than 6
+LOGISTIC, GTE_SMALL = "logistic", "gte_small"
+
+
+def _auc(y, scores):
+    return float(roc_auc_score(y, scores))
+
+
+def export_params(pipeline):
+    """The fitted pipeline as plain numbers: score = coef . (x - mean) / scale + intercept,
+    with x computed by JobFitFeatures. The app (src/lib/swipeFit.ts) recomputes the
+    same features and score, so serving needs neither sklearn nor Modal."""
+    job_fit, scale = pipeline.named_steps["job_fit"], pipeline.named_steps["scale"]
+    clf = pipeline.named_steps["classifier"]
+    return {
+        "feature_names": job_fit.get_feature_names_out().tolist(),
+        "similarity_fill": float(job_fit.similarity_fill_),
+        "mean": [float(v) for v in scale.mean_],
+        "scale": [float(v) for v in scale.scale_],
+        "coef": [float(v) for v in clf.coef_[0]],
+        "intercept": float(clf.intercept_[0]),
+    }
+
+
+def evaluate_user(rows):
+    """Train and test one person's model; decide whether it replaces gte-small for them.
+
+    rows: that person's swipes (INPUT_COLUMNS + swiped_right + created_at).
+    The newest swipes are held out, the model is fit on the earlier ones, and both
+    rankers score the held-out swipes: the logistic model by its decision function,
+    gte-small by the embedding similarity itself. The model is used only if its
+    ROC AUC is strictly higher; a tie keeps gte-small.
+    """
+    rows = rows.assign(_t=pd.to_datetime(rows["created_at"], utc=True, errors="coerce"))
+    rows = rows.sort_values("_t", kind="stable").reset_index(drop=True)
+    y = rows["swiped_right"].astype(int)
+    n, n_right = len(rows), int(y.sum())
+    out = {"n_swipes": n, "n_right": n_right, "active": GTE_SMALL,
+           "auc_logistic": None, "auc_gte_small": None, "n_test": 0}
+
+    if n < MIN_USER_SWIPES:
+        out["reason"] = f"needs {MIN_USER_SWIPES} swipes to train ({n} so far)"
+        return out
+    if min(n_right, n - n_right) < MIN_EACH_LABEL:
+        out["reason"] = f"needs at least {MIN_EACH_LABEL} likes and {MIN_EACH_LABEL} passes"
+        return out
+
+    n_test = max(MIN_TEST, int(round(n * TEST_SHARE)))
+    train, test = rows.iloc[: n - n_test], rows.iloc[n - n_test:]
+    y_train, y_test = y.iloc[: n - n_test], y.iloc[n - n_test:]
+    out["n_test"] = int(n_test)
+    if y_train.nunique() < 2 or y_test.nunique() < 2:
+        out["reason"] = "recent swipes are all one direction, so the two can't be compared yet"
+        return out
+
+    model = build_pipeline().fit(train[INPUT_COLUMNS], y_train)
+    logistic_scores = model.decision_function(test[INPUT_COLUMNS])
+    # gte-small ranks by similarity; a missing one gets the same fill the model uses.
+    fill = model.named_steps["job_fit"].similarity_fill_
+    gte_scores = pd.to_numeric(test["embedding_similarity"], errors="coerce").fillna(fill)
+    out["auc_logistic"] = round(_auc(y_test, logistic_scores), 4)
+    out["auc_gte_small"] = round(_auc(y_test, gte_scores), 4)
+
+    if out["auc_logistic"] > out["auc_gte_small"]:
+        out["active"] = LOGISTIC
+        out["reason"] = "your model ranked your recent swipes better than gte-small"
+        # Serve a model fit on all of this person's swipes, newest included.
+        out["params"] = export_params(build_pipeline().fit(rows[INPUT_COLUMNS], y))
+    else:
+        out["reason"] = "your model isn't better than gte-small on your recent swipes yet"
+    return out
+
+
+def train_user_models(df):
+    """One evaluated model per (side, user). Returns the user_models.json payload."""
+    users, summary = {}, {}
+    for (side, user_key), rows in df.groupby(["side", "user_key"], sort=True):
+        result = evaluate_user(rows)
+        users[f"{side}:{user_key}"] = {"side": side, **result}
+        s = summary.setdefault(side, {"users": 0, LOGISTIC: 0, GTE_SMALL: 0})
+        s["users"] += 1
+        s[result["active"]] += 1
+    return {
+        "built_at": datetime.now(timezone.utc).isoformat(),
+        "model": "per-user swipe-fit: JobFitFeatures -> StandardScaler -> LogisticRegression",
+        "rule": "logistic is used only if its ROC AUC beats gte-small similarity on the "
+                "person's newest swipes; otherwise gte-small",
+        "settings": {"min_user_swipes": MIN_USER_SWIPES, "min_each_label": MIN_EACH_LABEL,
+                     "test_share": TEST_SHARE, "min_test": MIN_TEST},
+        "summary": summary,
+        "sklearn_version": sklearn.__version__,
+        "users": users,
+    }
+
+
+def write_user_models(payload, path=USER_MODELS_PATH):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(payload, indent=1), encoding="utf-8")
+    tmp.replace(path)  # readers never see a half-written file
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT_PATH,
                         help="Bundle destination (use a temporary path for local verification).")
     parser.add_argument("--events-only", action="store_true",
                         help="Train only on point-in-time swipe_events rows (drop legacy joins).")
+    parser.add_argument("--per-user", action="store_true",
+                        help="Train one model per job seeker and recruiter -> user_models.json.")
+    parser.add_argument("--user-models-output", type=Path, default=USER_MODELS_PATH)
+    parser.add_argument("--from-db", action="store_true",
+                        help="Read swipes with export_swipes.sql over $DATABASE_URL instead of the JSON export.")
     args = parser.parse_args()
-    X, y, users, created_at, sources = load_data(events_only=args.events_only)
+
+    if args.from_db:
+        import os
+        df = fetch_rows(os.environ["DATABASE_URL"])
+    else:
+        df = load_rows()
+
+    if args.per_user:
+        payload = train_user_models(df)
+        write_user_models(payload, args.user_models_output)
+        print(json.dumps(payload["summary"], indent=2))
+        print(f"Saved {len(payload['users'])} per-user models to {args.user_models_output}")
+        return
+
+    X, y, users, created_at, sources = load_data(events_only=args.events_only, df=df)
     print(f"{len(X)} swipes from {users.nunique()} users; {int(y.sum())} right, {int((1 - y).sum())} left")
 
     cv_metrics = evaluate(X, y, users)

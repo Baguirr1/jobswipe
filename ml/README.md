@@ -68,6 +68,27 @@ Endpoints: `GET /health`, `GET /info` (metadata plus a ready-to-send example bod
 
 `modal_serve.py` pins scikit-learn, numpy, pandas and joblib to the versions that built the bundle, so the deployed model computes exactly the same numbers as the local one.
 
+## Per-user models (job seekers and recruiters)
+
+The same pipeline (`JobFitFeatures` → `StandardScaler` → `LogisticRegression`, C=0.3, balanced classes) is also trained **once per person**: per job seeker on their swipes on jobs, and per recruiter on their yes/no swipes on applicants (`side` and `user_key` in `export_swipes.sql`). Logistic regression stays the model because each person has only tens of swipes.
+
+**gte-small unless the model is better.** For each person, the newest 30% of their swipes (at least 6) are held out. A model fit on the earlier swipes and plain gte-small similarity both score the held-out swipes, and the model is switched on only if its ROC AUC is strictly higher. Otherwise, including ties, too few swipes (< 20), fewer than 3 likes or 3 passes, or held-out swipes all in one direction, that person keeps gte-small order. Every nightly run re-checks, so a model takes over as soon as it wins and steps back if it stops winning. A model that wins is refit on all of the person's swipes before it's served.
+
+**Once a day.** `modal_serve.py` runs `train_user_models` at **4:00 a.m. America/New_York** (before the 5 a.m. job imports). It reads `export_swipes.sql` over `DATABASE_URL` (read-only) and writes `user_models.json` to the `jobswipe-user-models` Volume; the web endpoint picks the new file up within 5 minutes.
+
+**No Modal call per deck.** The file holds plain numbers (scaler mean/scale, coefficients, intercept, similarity fill). The app fetches the signed-in person's entry from `GET /user-model?side=seeker|recruiter` (Supabase access token required), caches it for 6 hours, and scores the deck on the device with `src/lib/swipeFit.ts`, a line-for-line port of `JobFitFeatures` checked against Python by `tests/swipe-fit.test.mjs`. With a model on, the Discover deck and Review applicants pull 50 items and reorder them; a line under the header says which ranker is in use and why, with both AUCs. Leave `EXPO_PUBLIC_SWIPE_FIT_URL` unset to turn all of this off.
+
+```bash
+python build_pipeline.py --per-user                     # from ml/data/swipes_raw.json -> ml/data/user_models.json
+DATABASE_URL=... python build_pipeline.py --per-user --from-db
+python -m pytest ml/tests -q && node --test tests/swipe-fit.test.mjs   # from jobswipe/
+modal secret create jobswipe-db DATABASE_URL=...
+modal secret create jobswipe-supabase-public SUPABASE_URL=... SUPABASE_ANON_KEY=...
+modal deploy modal_serve.py && modal run modal_serve.py::train_user_models
+```
+
+Limits: the app recovers gte-small similarity from the 0–100% match badge, which is clipped below cosine 0.80 and above 0.96, while training used the exact value; recruiter rows use the current profile and job, not a snapshot from swipe time; and an AUC on 6–15 held-out swipes is noisy, which is why a tie or a loss keeps gte-small.
+
 ## Pay benchmarks
 
 Jobs with no stated pay get an estimate from BLS OEWS wage data (migration

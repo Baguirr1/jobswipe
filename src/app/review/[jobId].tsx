@@ -7,12 +7,32 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CandidateCardBack, CandidateCardFront } from '@/components/CandidateCard';
 import { EmptyFeed } from '@/components/EmptyFeed';
 import { MatchModal } from '@/components/MatchModal';
+import { RankingNote } from '@/components/RankingNote';
 import { SwipeDeck, type SwipeDeckHandle } from '@/components/SwipeDeck';
 import { useSwipeQueue } from '@/hooks/useSwipeQueue';
+import { activeParams, useUserModel } from '@/hooks/useUserModel';
 import { getCandidatesForJob, getJob, swipeCandidate } from '@/lib/api';
+import { rankByModel, similarityFromPct, type FitPair } from '@/lib/swipeFit';
 import type { CandidateForJob, Job, SwipeDirection } from '@/lib/types';
+import { useAuth } from '@/providers/AuthProvider';
 
 const getKey = (c: CandidateForJob) => c.id;
+// With the recruiter's own model on, pull a wider pool for it to reorder.
+const MODEL_POOL = 50;
+
+/** The (candidate, job) pair the recruiter's own model scores. */
+const applicantPair = (c: CandidateForJob, job: Job): FitPair => ({
+  target_title: c.target_title,
+  candidate_skills: c.skills ?? [],
+  target_salary_min: c.target_salary_min,
+  target_salary_max: c.target_salary_max,
+  job_title: job.title,
+  job_skills: job.required_skills ?? [],
+  is_remote: job.is_remote,
+  job_salary_min: job.salary_min,
+  job_salary_max: job.salary_max,
+  embedding_similarity: similarityFromPct(c.match_score_percentage),
+});
 
 export default function ReviewApplicantsScreen() {
   const { jobId } = useLocalSearchParams<{ jobId: string }>();
@@ -23,16 +43,37 @@ export default function ReviewApplicantsScreen() {
     getJob(jobId).then(setJob).catch((e) => console.warn(e));
   }, [jobId]);
 
-  const fetchBatch = useCallback(() => getCandidatesForJob(jobId), [jobId]);
+  // Applicants come ranked by gte-small similarity to the job. If this recruiter's
+  // own swipe model beat gte-small in the nightly run, it reorders them instead.
+  const { profile } = useAuth();
+  const modelState = useUserModel('recruiter', profile?.id);
+  const params = activeParams(modelState);
+  // Only a model needs the job's details; without one, the job arriving must not reload the deck.
+  const modelJob = params ? job : null;
+  const fetchBatch = useCallback(async () => {
+    if (!params || !modelJob) return getCandidatesForJob(jobId);
+    const pool = await getCandidatesForJob(jobId, MODEL_POOL);
+    return rankByModel(pool, (c) => applicantPair(c, modelJob), params);
+  }, [jobId, params, modelJob]);
   const persist = useCallback(
     (c: CandidateForJob, direction: SwipeDirection) => swipeCandidate(jobId, c.id, direction),
     [jobId],
   );
-  const queue = useSwipeQueue({ fetchBatch, persist, getKey });
+  const queue = useSwipeQueue({
+    fetchBatch,
+    persist,
+    getKey,
+    // The model needs the job's details, so wait for both before the first load.
+    enabled: modelState.state !== 'loading' && (!params || !!job),
+  });
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50" edges={['bottom']}>
       <Stack.Screen options={{ title: job?.title ?? 'Applicants' }} />
+
+      <View className="pt-3">
+        <RankingNote status={modelState} usingModel={!!params && !!job} />
+      </View>
 
       {queue.error ? (
         <Pressable onPress={queue.clearError} className="mx-4 mt-3 rounded-xl bg-red-50 px-4 py-3">
