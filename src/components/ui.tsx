@@ -14,7 +14,7 @@ export function Button({
 }: {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   loading?: boolean;
   disabled?: boolean;
   className?: string;
@@ -24,8 +24,10 @@ export function Button({
     primary: 'bg-brand active:bg-brand-dark',
     secondary: 'bg-brand-light active:opacity-80',
     ghost: 'bg-transparent active:opacity-60',
+    danger: 'bg-red-600 active:bg-red-700',
   }[variant];
-  const text = variant === 'primary' ? 'text-white' : 'text-brand';
+  const solid = variant === 'primary' || variant === 'danger';
+  const text = solid ? 'text-white' : 'text-brand';
   return (
     <Pressable
       onPress={onPress}
@@ -34,7 +36,7 @@ export function Button({
       className={`${base} ${styles} ${disabled ? 'opacity-50' : ''} ${className}`}
     >
       {loading ? (
-        <ActivityIndicator color={variant === 'primary' ? '#fff' : '#6C47FF'} />
+        <ActivityIndicator color={solid ? '#fff' : '#6C47FF'} />
       ) : (
         <Text className={`text-base font-semibold ${text}`}>{title}</Text>
       )}

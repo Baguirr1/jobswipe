@@ -8,7 +8,7 @@ A "Tinder for jobs" mobile app. Candidates swipe on jobs ranked by AI similarity
 
 ### As a job seeker
 
-1. **Sign up.** On the sign-in screen, tap **New here? Create an account**, pick **Job seeker**, and enter your name, email and a password.
+1. **Sign up.** On the sign-in screen, tap **New here? Create an account**, pick **Job seeker**, and enter your name, email and a password. Next you'll see the **privacy statement**: tap **I agree** to continue, or **I don't agree — delete my account** to remove the account you just created.
 2. **Set up your profile.** Onboarding walks you through four short steps:
    1. your **name** and the **job title** you are aiming for,
    2. your **skills** (some are pre-selected from your title; tap tags to change them, or type your own),
@@ -27,7 +27,8 @@ A "Tinder for jobs" mobile app. Candidates swipe on jobs ranked by AI similarity
 
    **Real job listings** come from public job boards and employers' own careers pages (the card says where, e.g. *Jobs by Adzuna* or *From the company's careers page*). Many are internships and entry-level roles. No recruiter on those is using JobSwipe, so swiping right **saves** the job. You'll find it in the **Saved** tab, where **Apply** opens the listing on the original site and **Mark applied** keeps track of where you've applied.
 5. **Chat.** Open a match to message the recruiter in real time.
-6. **Profile.** On the **Profile** tab, tap **Edit profile** to change your skills or resume (your matches are re-scored when you save), or tap **Sign out**.
+6. **Profile.** On the **Profile** tab, tap **Edit profile** to change your skills or resume (your matches are re-scored when you save), **Privacy statement** to read it again, or **Sign out**.
+7. **Delete your account.** On the **Profile** tab, tap **Delete account**, type `DELETE` and confirm. Your account, profile, resume, swipes, saved jobs, matches and messages are deleted immediately and permanently, and you're signed out.
 
 ### As a recruiter
 
@@ -36,6 +37,7 @@ A "Tinder for jobs" mobile app. Candidates swipe on jobs ranked by AI similarity
 3. **Manage jobs.** On **My Jobs** you can see how many people applied to each listing, tap **Edit**, or use the switch to turn a listing off or on (turned-off listings are hidden from job seekers).
 4. **Review applicants.** Tap **Review applicants** on a job to swipe through the candidates who applied. Swipe right on someone to create a match.
 5. **Chat** with your matches in the **Matches** tab.
+6. **Delete your account** from the **Profile** tab. This also removes every job listing you posted, along with its applicants, matches and chats.
 
 > Your role is set when you sign up and can't be changed later. To try both sides, use two accounts: for example one in Expo Go on your phone and one in a private browser window.
 
@@ -200,6 +202,8 @@ src/
 - Resume upload reads PDF and `.docx` through the `parse-resume` Edge Function. Scanned (image-only) PDFs have no text to extract, so those users need to paste their resume.
 - Roles are fixed at signup (a trigger enforces this). Use a second account to test the other side.
 - Swipe and match writes go only through `security definer` RPCs. RLS blocks direct inserts into `swipes`, `recruiter_swipes` and `matches`.
+- **Privacy statement.** The text lives in `src/components/PrivacyStatement.tsx`. Users accept it after sign-up (`profiles.privacy_accepted_at`, set by `accept_privacy_statement()`). When you change the text, bump `PRIVACY_EFFECTIVE_AT` and `PRIVACY_LAST_UPDATED` there, and everyone is asked to accept it again.
+- **Account deletion.** `delete_my_account()` deletes the caller's `auth.users` row. Every user table cascades from it (profile, jobs, swipes, swipe events, saved-job tracking, matches, messages), as do auth sessions. The app stores no files in Supabase Storage. If you add Storage later, delete the user's files in this flow too.
 
 ## Scripts
 

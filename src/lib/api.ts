@@ -18,6 +18,25 @@ function unwrap<T>({ data, error }: { data: T | null; error: { message: string }
   return data as T;
 }
 
+// ---------- Account ----------
+
+/** Records that the signed-in user accepted the privacy statement. */
+export async function acceptPrivacyStatement(): Promise<void> {
+  unwrap(await supabase.rpc('accept_privacy_statement'));
+}
+
+/**
+ * Permanently deletes the signed-in user's account and everything tied to it
+ * (profile, resume, swipes, saved jobs, matches, messages, posted jobs), then
+ * clears the session on this device.
+ */
+export async function deleteMyAccount(): Promise<void> {
+  unwrap(await supabase.rpc('delete_my_account'));
+  // The user no longer exists, so the server-side logout may fail; the local
+  // session is cleared either way.
+  await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+}
+
 // ---------- Profiles ----------
 
 export async function getProfile(userId: string): Promise<Profile> {

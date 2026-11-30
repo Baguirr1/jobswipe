@@ -51,7 +51,15 @@ export default function ProfileScreen() {
           <Text className="mt-1 text-xl font-bold text-gray-900">{formatSalaryRange(profile.target_salary_min, profile.target_salary_max)}</Text>
         </ProfileSection>
       </> : null}
+      <Button title="Privacy statement" variant="secondary" onPress={() => router.push('/privacy')} className="mt-2" />
       <Button title="Sign out" variant="ghost" onPress={signOut} className="mt-2" />
+      <Pressable
+        onPress={() => router.push('/delete-account')}
+        accessibilityRole="button"
+        className="mt-2 min-h-12 items-center justify-center active:opacity-60"
+      >
+        <Text className="text-sm font-semibold text-red-600">Delete account</Text>
+      </Pressable>
     </ScrollView>
   );
 }
