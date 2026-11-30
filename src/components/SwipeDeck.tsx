@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, Text, useWindowDimensions, View, type ViewProps } from 'react-native';
 import {
   GestureDetector,
   useExclusiveGestures,
@@ -19,6 +19,7 @@ import Animated, {
   Extrapolation,
   interpolate,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
@@ -42,8 +43,12 @@ interface SwipeDeckProps<T> {
   data: T[];
   keyExtractor: (item: T) => string;
   renderFront: (item: T) => ReactNode;
-  /** Optional back face, revealed by tapping the card. */
-  renderBack?: (item: T) => ReactNode;
+  /**
+   * Optional back face, revealed by tapping the card. `flip` turns the card back
+   * over; wire it to an accessibility-only control (the card's own tap gesture
+   * already handles pointer taps), since the back is not one collapsed element.
+   */
+  renderBack?: (item: T, controls: { flip: () => void }) => ReactNode;
   /**
    * Called once the fly-out animation finishes. The parent should remove the
    * item from `data` immediately (optimistic) and persist in the background.
@@ -52,6 +57,8 @@ interface SwipeDeckProps<T> {
   emptyComponent?: ReactNode;
   likeLabel?: string;
   nopeLabel?: string;
+  /** Screen-reader label for the front face (the front is announced as one button). */
+  getAccessibilityLabel?: (item: T) => string;
   ref?: Ref<SwipeDeckHandle>;
 }
 
@@ -64,6 +71,7 @@ export function SwipeDeck<T>({
   emptyComponent,
   likeLabel = 'APPLY',
   nopeLabel = 'PASS',
+  getAccessibilityLabel,
   ref,
 }: SwipeDeckProps<T>) {
   // 0 → top card at rest, 1 → top card dragged past the swipe threshold.
@@ -101,6 +109,7 @@ export function SwipeDeck<T>({
             registerFling={index === 0 ? (fn) => (flingTop.current = fn) : undefined}
             likeLabel={likeLabel}
             nopeLabel={nopeLabel}
+            getAccessibilityLabel={getAccessibilityLabel}
           />
         ))
         // Render bottom-most first so the top card paints last.
@@ -114,12 +123,19 @@ interface DeckCardProps<T> {
   index: number;
   progress: SharedValue<number>;
   renderFront: (item: T) => ReactNode;
-  renderBack?: (item: T) => ReactNode;
+  renderBack?: SwipeDeckProps<T>['renderBack'];
   onSwiped: (item: T, direction: SwipeDirection) => void;
   registerFling?: (fn: (d: SwipeDirection) => void) => void;
   likeLabel: string;
   nopeLabel: string;
+  getAccessibilityLabel?: SwipeDeckProps<T>['getAccessibilityLabel'];
 }
+
+const hiddenFromAccessibility = {
+  accessibilityElementsHidden: true,
+  importantForAccessibility: 'no-hide-descendants',
+  'aria-hidden': true,
+} satisfies ViewProps;
 
 function DeckCard<T>({
   item,
@@ -131,8 +147,10 @@ function DeckCard<T>({
   registerFling,
   likeLabel,
   nopeLabel,
+  getAccessibilityLabel,
 }: DeckCardProps<T>) {
   const { width } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
   const threshold = width * 0.28;
   const offscreen = width * 1.5;
   const isTop = index === 0;
@@ -165,13 +183,15 @@ function DeckCard<T>({
     );
   };
 
-  // Buttons call this from JS; the animation itself runs on the UI thread.
+  // Buttons and accessibility actions start the same UI-thread animation.
+  const fling = (direction: SwipeDirection) => {
+    if (swiping.current) return;
+    commitHaptic();
+    scheduleOnUI(flyOut, direction);
+  };
+
   useEffect(() => {
-    registerFling?.((direction) => {
-      if (swiping.current) return;
-      commitHaptic();
-      scheduleOnUI(flyOut, direction);
-    });
+    registerFling?.(fling);
   });
 
   const toggleFlip = () => {
@@ -224,7 +244,7 @@ function DeckCard<T>({
 
   const cardStyle = useAnimatedStyle(() => {
     if (isTop) {
-      const rotate = interpolate(tx.value, [-width, 0, width], [-14, 0, 14]);
+      const rotate = reducedMotion ? 0 : interpolate(tx.value, [-width, 0, width], [-14, 0, 14]);
       return {
         transform: [
           { translateX: tx.value },
@@ -236,7 +256,7 @@ function DeckCard<T>({
     // Cards underneath scale up / rise as the top card is dragged away.
     const scale = interpolate(progress.value, [0, 1], [1 - index * 0.05, 1 - (index - 1) * 0.05]);
     const translateY = interpolate(progress.value, [0, 1], [index * 14, (index - 1) * 14]);
-    const rotate = interpolate(progress.value, [0, 1], [index % 2 ? -3 : 3, 0]);
+    const rotate = reducedMotion ? 0 : interpolate(progress.value, [0, 1], [index % 2 ? -3 : 3, 0]);
     return { transform: [{ translateY }, { scale }, { rotate: `${rotate}deg` }] };
   });
 
@@ -254,28 +274,78 @@ function DeckCard<T>({
     transform: [{ perspective: 1200 }, { rotateY: `${flip.value + 180}deg` }],
   }));
 
+  // Only the front is collapsed into one button: the back holds a long, scrollable
+  // description that a screen reader must be able to move through piece by piece.
+  const visibleFaceAccessibility = {
+    accessible: true,
+    accessibilityRole: 'button',
+    accessibilityLabel: isTop ? (getAccessibilityLabel?.(item) ?? 'Card') : undefined,
+    accessibilityHint: renderBack ? 'Double tap to show details' : undefined,
+    accessibilityActions: [
+      ...(renderBack ? [{ name: 'activate', label: 'Show details' }] : []),
+      { name: 'swipeRight', label: likeLabel },
+      { name: 'swipeLeft', label: nopeLabel },
+    ],
+    onAccessibilityTap: renderBack ? toggleFlip : undefined,
+    onAccessibilityAction: ({ nativeEvent: { actionName } }) => {
+      switch (actionName) {
+        case 'activate':
+          toggleFlip();
+          break;
+        case 'swipeRight':
+          fling('right');
+          break;
+        case 'swipeLeft':
+          fling('left');
+          break;
+      }
+    },
+    onClick: Platform.OS === 'web' && renderBack
+      ? (event) => {
+          // Keyboard and screen reader clicks have no pointer tap.
+          if ('detail' in event && event.detail === 0) toggleFlip();
+        }
+      : undefined,
+  } satisfies ViewProps;
+
   return (
     <GestureDetector gesture={gesture}>
       <Animated.View
         style={[styles.card, cardStyle]}
         pointerEvents={isTop ? 'auto' : 'none'}
-        accessibilityHint={isTop ? 'Swipe right to apply, left to pass, tap for details' : undefined}
+        {...(!isTop && hiddenFromAccessibility)}
       >
-        <Animated.View style={[styles.face, frontStyle]} pointerEvents={flipped ? 'none' : 'auto'}>
+        <Animated.View
+          style={[styles.face, frontStyle]}
+          pointerEvents={flipped ? 'none' : 'auto'}
+          {...(isTop && !flipped ? visibleFaceAccessibility : hiddenFromAccessibility)}
+        >
           {renderFront(item)}
         </Animated.View>
         {renderBack && (
-          <Animated.View style={[styles.face, backStyle]} pointerEvents={flipped ? 'auto' : 'none'}>
-            {renderBack(item)}
+          <Animated.View
+            style={[styles.face, backStyle]}
+            pointerEvents={flipped ? 'auto' : 'none'}
+            {...(isTop && flipped ? {} : hiddenFromAccessibility)}
+          >
+            {renderBack(item, { flip: toggleFlip })}
           </Animated.View>
         )}
 
         {isTop && (
           <>
-            <Animated.View style={[styles.stamp, styles.likeStamp, likeStyle]} pointerEvents="none">
+            <Animated.View
+              style={[styles.stamp, styles.likeStamp, likeStyle]}
+              pointerEvents="none"
+              {...hiddenFromAccessibility}
+            >
               <Text style={[styles.stampText, { color: '#22C55E' }]}>{likeLabel}</Text>
             </Animated.View>
-            <Animated.View style={[styles.stamp, styles.nopeStamp, nopeStyle]} pointerEvents="none">
+            <Animated.View
+              style={[styles.stamp, styles.nopeStamp, nopeStyle]}
+              pointerEvents="none"
+              {...hiddenFromAccessibility}
+            >
               <Text style={[styles.stampText, { color: '#EF4444' }]}>{nopeLabel}</Text>
             </Animated.View>
           </>

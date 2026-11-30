@@ -47,7 +47,7 @@ export function HomeStatePicker({
         <Text className={`mr-1 text-sm font-semibold ${value ? 'text-gray-900' : 'text-brand'}`}>
           {saving ? 'Saving…' : value ? stateName(value) : 'Set state'}
         </Text>
-        <ChevronDown size={16} color="#9CA3AF" />
+        <ChevronDown size={16} color="#6B7280" />
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
@@ -95,7 +95,7 @@ export function HomeStatePicker({
                   <Text className={`flex-1 text-base ${selected ? 'font-bold text-brand-dark' : 'text-gray-900'}`}>
                     {item.name}
                   </Text>
-                  <Text className="mr-2 text-xs text-gray-400">{item.code}</Text>
+                  <Text className="mr-2 text-xs text-gray-600">{item.code}</Text>
                   {selected ? <Check size={18} color="#6C47FF" /> : <View style={{ width: 18 }} />}
                 </Pressable>
               );

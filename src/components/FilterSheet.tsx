@@ -152,10 +152,10 @@ function Field({ label, value, onChangeText, placeholder }: {
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="#9CA3AF"
+        placeholderTextColor="#6B7280"
         accessibilityLabel={label}
         autoCorrect={false}
-        className="mb-4 h-12 rounded-xl border border-gray-200 bg-white px-4 text-base text-gray-900"
+        className="mb-4 h-12 rounded-xl border border-gray-500 bg-white px-4 text-base text-gray-900"
       />
     </>
   );
