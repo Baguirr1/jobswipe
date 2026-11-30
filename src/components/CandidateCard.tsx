@@ -39,7 +39,7 @@ export function CandidateCardFront({ candidate, requiredSkills = [] }: Props) {
         </Text>
       ) : null}
 
-      <Text className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wider text-gray-400">
+      <Text className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wider text-gray-600">
         Skills
       </Text>
       <View className="flex-row flex-wrap">
@@ -49,8 +49,8 @@ export function CandidateCardFront({ candidate, requiredSkills = [] }: Props) {
       </View>
 
       <View className="mt-auto flex-row items-center justify-center">
-        <RotateCw size={14} color="#9CA3AF" />
-        <Text className="ml-1.5 text-xs text-gray-400">Tap to view resume</Text>
+        <RotateCw size={14} color="#6B7280" />
+        <Text className="ml-1.5 text-xs text-gray-600">Tap to view resume</Text>
       </View>
     </View>
   );
@@ -66,7 +66,7 @@ export function CandidateCardBack({ candidate }: Props) {
           {candidate.resume_text || 'No resume provided.'}
         </Text>
       </ScrollView>
-      <Text className="pt-2 text-center text-xs text-gray-400">Tap to flip back</Text>
+      <Text className="pt-2 text-center text-xs text-gray-600">Tap to flip back</Text>
     </View>
   );
 }

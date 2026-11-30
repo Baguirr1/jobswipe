@@ -99,7 +99,7 @@ export function ResumeField({ draft }: { draft: ProfileDraft }) {
         ) : (
           <>
             <FileUp size={18} color="#6C47FF" />
-            <Text className="ml-2 text-base font-semibold text-brand">
+            <Text className="ml-2 text-base font-semibold text-brand-dark">
               {draft.resume ? 'Replace resume' : 'Upload resume'}
             </Text>
           </>
@@ -131,7 +131,7 @@ export function ResumeField({ draft }: { draft: ProfileDraft }) {
       ) : null}
       <View className="mb-6 flex-row items-start rounded-xl bg-brand-light p-3">
         <Sparkles size={16} color="#6C47FF" />
-        <Text className="ml-2 flex-1 text-xs text-brand">
+        <Text className="ml-2 flex-1 text-xs text-brand-dark">
           We compare your title, skills, bio and resume with each job’s description to show you
           the best fits first.
         </Text>
@@ -149,7 +149,7 @@ function ResumeSuggestionsCard({ draft, suggestions }: { draft: ProfileDraft; su
     <View className="mb-4 rounded-2xl bg-brand-light p-4">
       <View className="mb-2 flex-row items-center">
         <Sparkles size={18} color="#6C47FF" />
-        <Text className="ml-2 text-base font-semibold text-brand">From your resume</Text>
+        <Text className="ml-2 text-base font-semibold text-brand-dark">From your resume</Text>
       </View>
       {suggestions.title ? (
         <SuggestionCheckbox checked={title} onPress={() => setTitle(!title)} label={`Set job title to “${suggestions.title}”`} />
