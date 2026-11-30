@@ -12,6 +12,8 @@ export interface Profile {
   skills: string[];
   target_salary_min: number | null;
   target_salary_max: number | null;
+  /** Two-letter US state (or DC) the candidate lives in; private to them. */
+  home_state: string | null;
   onboarded: boolean;
   created_at: string;
   updated_at: string;

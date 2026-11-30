@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 
 import { JobDescription } from '@/components/JobDescription';
+import { describeVsHome, homeForJob } from '@/components/SavedInsights';
 import { SwipeBackground } from '@/components/SwipeBackground';
 import { CompanyLogo, Tag } from '@/components/ui';
 import { formatPay, sourceLabel } from '@/lib/format';
@@ -13,7 +14,7 @@ import type { Profile, RecommendedJob } from '@/lib/types';
 interface Props {
   job: RecommendedJob;
   /** The candidate: their skills are highlighted and compared with the job's. */
-  me?: Pick<Profile, 'skills' | 'target_salary_min' | 'target_salary_max'> | null;
+  me?: Pick<Profile, 'skills' | 'target_salary_min' | 'target_salary_max'> & Partial<Pick<Profile, 'home_state'>> | null;
 }
 
 export function JobCardFront({ job, me }: Props) {
@@ -63,7 +64,7 @@ export function JobCardFront({ job, me }: Props) {
               .filter(Boolean).join(' · ')}
           </Text>
         </View>
-        <PayLine job={job} />
+        <PayLine job={job} homeState={me?.home_state ?? null} />
         {summary ? (
           <View className="mt-3 flex-row items-center">
             <Sparkles size={14} color="#DDD6FE" />
@@ -180,12 +181,18 @@ function WhyThisMatch({
   );
 }
 
-function PayLine({ job }: { job: RecommendedJob }) {
+function PayLine({ job, homeState }: { job: RecommendedJob; homeState: string | null }) {
   const pay = formatPay(job);
+  const vsHome = homeForJob(job, homeState);
   return (
     <View className="mt-4">
       <Text className={pay.estimated ? 'text-xl font-semibold text-purple-100' : 'text-2xl font-bold text-white'}>{pay.text}</Text>
       {pay.note ? <Text className="mt-0.5 text-xs text-purple-200">{pay.note}</Text> : null}
+      {vsHome && vsHome.jobState !== vsHome.homeState ? (
+        <Text className="mt-0.5 text-xs text-purple-100">
+          ≈ ${Math.round(vsHome.atHomePrices / 1000)}k at {vsHome.homeState} prices · {describeVsHome(vsHome)}
+        </Text>
+      ) : null}
     </View>
   );
 }

@@ -157,3 +157,46 @@ export function adjustForCostOfLiving(
   const adjusted = Math.round(annualPay / rpp) * 100;
   return { state, rpp, adjusted };
 }
+
+/** "North Carolina" for "NC". */
+export function stateName(code: string): string {
+  const entry = Object.entries(stateCodesByName).find(([, c]) => c === code);
+  if (!entry) return code;
+  return entry[0] === 'district of columbia'
+    ? 'District of Columbia'
+    : entry[0].replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+/** Every state with price data, sorted by name, for pickers. */
+export const STATE_OPTIONS: readonly { code: string; name: string }[] = Object.keys(STATE_RPP)
+  .map((code) => ({ code, name: stateName(code) }))
+  .sort((a, b) => a.name.localeCompare(b.name));
+
+export interface HomeComparison {
+  jobState: string;
+  homeState: string;
+  /** Job-state prices relative to home, e.g. 17 = 17% higher. Rounded. */
+  pricesDiffPct: number;
+  /** Pay rescaled to what it would buy at home-state prices. */
+  atHomePrices: number;
+}
+
+/** Rescale pay earned in the job's state to home-state prices. */
+export function compareToHome(
+  annualPay: number,
+  location: string | null | undefined,
+  homeState: string | null | undefined,
+): HomeComparison | null {
+  if (!homeState) return null;
+  const homeRpp = STATE_RPP[homeState];
+  const jobState = stateFromLocation(location);
+  if (homeRpp == null || jobState === null) return null;
+
+  const jobRpp = STATE_RPP[jobState];
+  return {
+    jobState,
+    homeState,
+    pricesDiffPct: Math.round((jobRpp / homeRpp - 1) * 100),
+    atHomePrices: Math.round((annualPay * homeRpp) / jobRpp / 100) * 100,
+  };
+}

@@ -2,6 +2,7 @@ import { Check, FileUp, Sparkles } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
+import { HomeStatePicker } from '@/components/HomeStatePicker';
 import { SalaryPresets } from '@/components/SalaryPresets';
 import { SkillSelector } from '@/components/SkillSelector';
 import { Button, Field } from '@/components/ui';
@@ -38,6 +39,14 @@ export function ProfileForm({ profile, submitLabel, onSaved }: {
             <Section title="Desired salary">
               <SalaryPresets min={draft.salaryMin} max={draft.salaryMax} onChange={draft.setSalary} />
             </Section>
+
+            <View className="mb-6">
+              <HomeStatePicker
+                value={draft.homeState}
+                hint="Compares each job’s pay with prices where you live. Only you can see it."
+                onChange={draft.setHomeState}
+              />
+            </View>
 
             <Field
               label="Short bio"

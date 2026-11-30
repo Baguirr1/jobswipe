@@ -35,6 +35,7 @@ export type ProfileUpdate = Partial<
     | 'skills'
     | 'target_salary_min'
     | 'target_salary_max'
+    | 'home_state'
     | 'onboarded'
   >
 >;

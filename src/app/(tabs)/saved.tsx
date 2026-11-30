@@ -12,9 +12,11 @@ import { useCallback, useRef, useState } from 'react';
 import { FlatList, Linking, Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
 
 import { JobDescription } from '@/components/JobDescription';
-import { colForJob, describeRpp, SavedInsights } from '@/components/SavedInsights';
+import { HomeStatePicker } from '@/components/HomeStatePicker';
+import { colForJob, describeRpp, describeVsHome, homeForJob, SavedInsights } from '@/components/SavedInsights';
 import { Button, CompanyLogo, Tag } from '@/components/ui';
-import { getSavedJobs, removeSavedJob, setSavedJobNote, setSavedJobStage } from '@/lib/api';
+import { getSavedJobs, removeSavedJob, setSavedJobNote, setSavedJobStage, updateProfile } from '@/lib/api';
+import { NO_WAGE_TAX_STATES } from '@/lib/costOfLiving';
 import { formatPay, sourceLabel, timeAgo } from '@/lib/format';
 import { showAlert } from '@/lib/notify';
 import type { ApplicationStage, SavedJob } from '@/lib/types';
@@ -61,7 +63,9 @@ const EMPTY: Record<Segment, { title: string; body: string }> = {
 };
 
 export default function SavedJobsScreen() {
-  const { profile } = useAuth();
+  const { profile, refreshProfile } = useAuth();
+  const homeState = profile?.home_state ?? null;
+  const [savingHome, setSavingHome] = useState(false);
   const [saved, setSaved] = useState<SavedJob[]>([]);
   const [segment, setSegment] = useState<Segment>('todo');
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -178,6 +182,19 @@ export default function SavedJobsScreen() {
   // Commit a pending removal when the screen loses focus or unmounts.
   useFocusEffect(useCallback(() => flushRemoval, [flushRemoval]));
 
+  const changeHomeState = async (state: string | null) => {
+    if (!profile) return;
+    setSavingHome(true);
+    try {
+      await updateProfile(profile.id, { home_state: state });
+      await refreshProfile();
+    } catch (e) {
+      showAlert('Couldn’t save where you live', (e as Error).message);
+    } finally {
+      setSavingHome(false);
+    }
+  };
+
   const openApply = async (url: string) => {
     try {
       await Linking.openURL(url);
@@ -215,6 +232,11 @@ export default function SavedJobsScreen() {
                 {pipeline || 'Save roles you love, then track every application here.'}
               </Text>
             </View>
+            {saved.length ? (
+              <View className="mb-5">
+                <HomeStatePicker value={homeState} saving={savingHome} onChange={changeHomeState} />
+              </View>
+            ) : null}
             <SavedInsights saved={saved} profile={profile} />
             <View className="mb-5 flex-row rounded-2xl bg-brand-light p-1.5">
               <SegmentButton label={`To apply (${counts.todo})`} selected={segment === 'todo'} onPress={() => setSegment('todo')} />
@@ -246,6 +268,7 @@ export default function SavedJobsScreen() {
         renderItem={({ item }) => (
           <SavedJobRow
             item={item}
+            homeState={homeState}
             expanded={expanded === item.job.id}
             onToggleExpand={() => setExpanded((cur) => (cur === item.job.id ? null : item.job.id))}
             onApply={openApply}
@@ -296,6 +319,7 @@ function SegmentButton({ label, selected, onPress }: { label: string; selected: 
 
 function SavedJobRow({
   item,
+  homeState,
   expanded,
   onToggleExpand,
   onApply,
@@ -304,6 +328,7 @@ function SavedJobRow({
   onRemove,
 }: {
   item: SavedJob;
+  homeState: string | null;
   expanded: boolean;
   onToggleExpand: () => void;
   onApply: (url: string) => void;
@@ -321,7 +346,9 @@ function SavedJobRow({
   const { job } = item;
   const where = job.is_remote ? 'Remote' : job.location;
   const pay = formatPay(job);
-  const col = colForJob(job);
+  const vsHome = homeForJob(job, homeState);
+  // With a home state set, compare with home; otherwise with the US average.
+  const col = homeState ? null : colForJob(job);
   const stage = stageInfo(item.stage);
 
   const status =
@@ -361,7 +388,16 @@ function SavedJobRow({
       </Pressable>
 
       <Text className={`mt-4 text-lg ${pay.estimated ? 'font-semibold text-gray-600' : 'font-bold text-gray-900'}`}>{pay.text}</Text>
-      {col ? (
+      {vsHome ? (
+        <Text className="mt-0.5 text-xs text-gray-500">
+          {vsHome.jobState === vsHome.homeState
+            ? describeVsHome(vsHome)
+            : `≈ $${Math.round(vsHome.atHomePrices / 1000)}k at ${vsHome.homeState} prices · ${describeVsHome(vsHome)}`}
+          {NO_WAGE_TAX_STATES.has(vsHome.jobState) && !NO_WAGE_TAX_STATES.has(vsHome.homeState)
+            ? ` · no state income tax in ${vsHome.jobState}`
+            : ''}
+        </Text>
+      ) : col ? (
         <Text className="mt-0.5 text-xs text-gray-500">
           ≈ ${Math.round(col.adjusted / 1000)}k in US-average dollars · {col.state} {describeRpp(col.rpp)}
           {col.noWageTax ? ' · no state income tax' : ''}
