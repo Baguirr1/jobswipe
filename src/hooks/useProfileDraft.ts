@@ -22,6 +22,7 @@ export function useProfileDraft(profile: Profile) {
   const [skills, setSkills] = useState<string[]>(profile.skills ?? []);
   const [salaryMin, setSalaryMin] = useState(profile.target_salary_min ?? 80_000);
   const [salaryMax, setSalaryMax] = useState(profile.target_salary_max ?? 100_000);
+  const [homeState, setHomeState] = useState<string | null>(profile.home_state ?? null);
   const [bio, setBio] = useState(profile.bio ?? '');
   const [resume, setResume] = useState(profile.resume_text ?? '');
   const [saving, setSaving] = useState(false);
@@ -120,6 +121,8 @@ export function useProfileDraft(profile: Profile) {
           skills,
           target_salary_min: salaryMin,
           target_salary_max: salaryMax,
+          // Only sent when changed, so saving still works on a database without the column yet.
+          ...(homeState !== (profile.home_state ?? null) && { home_state: homeState }),
           resume_text: resume.trim() || null,
         }),
       });
@@ -154,6 +157,7 @@ export function useProfileDraft(profile: Profile) {
     targetTitle, setTargetTitle,
     skills, setSkills,
     salaryMin, salaryMax, setSalary,
+    homeState, setHomeState,
     bio, setBio,
     resume, setResume,
     uploadResume, uploading,

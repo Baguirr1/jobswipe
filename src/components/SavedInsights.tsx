@@ -2,7 +2,15 @@ import { BarChart3, ChevronDown, ChevronUp } from 'lucide-react-native';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { adjustForCostOfLiving, NO_WAGE_TAX_STATES, RPP_YEAR, type ColAdjusted } from '@/lib/costOfLiving';
+import {
+  adjustForCostOfLiving,
+  compareToHome,
+  NO_WAGE_TAX_STATES,
+  RPP_YEAR,
+  STATE_RPP,
+  type ColAdjusted,
+  type HomeComparison,
+} from '@/lib/costOfLiving';
 import { canUsePayEstimate, statedAnnualPay, type PayFields } from '@/lib/format';
 import type { Profile, SavedJob } from '@/lib/types';
 
@@ -31,6 +39,22 @@ export function colForJob(job: SavedJob['job']): (ColAdjusted & { noWageTax: boo
   if (!pay) return null;
   const col = adjustForCostOfLiving(pay.amount, job.location);
   return col ? { ...col, noWageTax: NO_WAGE_TAX_STATES.has(col.state), estimated: pay.estimated } : null;
+}
+
+/** Job pay at the candidate's home-state prices; null for remote jobs or unknown states. */
+export function homeForJob(
+  job: Partial<PayFields> & Pick<SavedJob['job'], 'is_remote' | 'location'>,
+  homeState: string | null | undefined): HomeComparison | null {
+  if (job.is_remote || !homeState) return null;
+  const pay = annualPayOf(job);
+  return pay ? compareToHome(pay.amount, job.location, homeState) : null;
+}
+
+/** "CA prices 17% higher than NC" */
+export function describeVsHome({ jobState, homeState, pricesDiffPct }: Omit<HomeComparison, 'atHomePrices'>): string {
+  if (jobState === homeState) return `${homeState}, where you live`;
+  if (pricesDiffPct === 0) return `${jobState} prices about the same as ${homeState}`;
+  return `${jobState} prices ${Math.abs(pricesDiffPct)}% ${pricesDiffPct > 0 ? 'higher' : 'lower'} than ${homeState}`;
 }
 
 /** "Prices 8% above the US average" */
@@ -125,6 +149,14 @@ export function SavedInsights({ saved, profile }: { saved: SavedJob[]; profile: 
   const data = useMemo(() => computeInsights(saved, profile), [saved, profile]);
   if (!saved.length) return null;
 
+  const home = profile?.home_state ?? null;
+  const homeRpp = home ? STATE_RPP[home] : undefined;
+  const valueOf = (b: Insights['bestValue'][number]) => (homeRpp ? (b.adjusted * homeRpp) / 100 : b.adjusted);
+  const whereOf = (b: Insights['bestValue'][number]) =>
+    home && homeRpp
+      ? describeVsHome({ jobState: b.state, homeState: home, pricesDiffPct: Math.round((b.rpp / homeRpp - 1) * 100) })
+      : `${b.state}, ${describeRpp(b.rpp)}`;
+
   const headline =
     data.medianPay != null
       ? `Typical pay ${usdK(data.medianPay)} · ${saved.length} saved`
@@ -194,14 +226,15 @@ export function SavedInsights({ saved, profile }: { saved: SavedJob[]; profile: 
                     <View className="flex-1">
                       <Text className="text-sm font-semibold text-gray-900" numberOfLines={1}>{b.title}</Text>
                       <Text className="text-xs text-gray-500" numberOfLines={1}>
-                        {b.company} · {b.state}, {describeRpp(b.rpp)}
+                        {b.company} · {whereOf(b)}
                       </Text>
                     </View>
-                    <Text className="ml-2 text-sm font-bold text-gray-900">{usdK(b.adjusted)}</Text>
+                    <Text className="ml-2 text-sm font-bold text-gray-900">{usdK(valueOf(b))}</Text>
                   </View>
                 ))}
                 <Text className="mt-1 text-xs text-gray-400">
-                  Pay in US-average dollars, using BEA {RPP_YEAR} Regional Price Parities by state. Remote jobs aren’t included.
+                  {home ? `Pay at ${home} prices` : 'Pay in US-average dollars'}, using BEA {RPP_YEAR} Regional Price Parities by
+                  state. Remote jobs aren’t included.
                 </Text>
               </>
             ) : (

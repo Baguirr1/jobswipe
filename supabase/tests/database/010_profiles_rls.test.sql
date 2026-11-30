@@ -1,6 +1,6 @@
 -- profiles: self-only reads, own-row writes, locked role, get_profile_cards().
 begin;
-select plan(15);
+select plan(17);
 select tests.seed_fixtures();
 
 -- c1: candidate, matched with r1. c2: unrelated candidate. r1: recruiter.
@@ -19,6 +19,10 @@ select is((select count(*)::int from public.profiles where id = 'c2000000-0000-4
 update public.profiles set bio = 'hacked' where id = 'c2000000-0000-4000-8000-000000000002';
 select lives_ok($$ update public.profiles set bio = 'my bio' where id = 'c1000000-0000-4000-8000-000000000001' $$,
   'a user can update their own profile');
+select lives_ok($$ update public.profiles set home_state = 'NC' where id = 'c1000000-0000-4000-8000-000000000001' $$,
+  'a user can set their home state');
+select throws_ok($$ update public.profiles set home_state = 'XX' where id = 'c1000000-0000-4000-8000-000000000001' $$,
+  '23514', null, 'home_state must be a US state code');
 select throws_ok($$ update public.profiles set role = 'recruiter' where id = 'c1000000-0000-4000-8000-000000000001' $$,
   '42501', null, 'a user cannot change their own role');
 select throws_ok($$ insert into public.profiles (id, role) values (gen_random_uuid(), 'recruiter') $$,
