@@ -72,7 +72,7 @@ export default function ReviewApplicantsScreen() {
       <Stack.Screen options={{ title: job?.title ?? 'Applicants' }} />
 
       <View className="pt-3">
-        <RankingNote status={modelState} usingModel={!!params && !!job} />
+        <RankingNote status={modelState} usingModel={!!params && !!job} side="recruiter" />
       </View>
 
       {queue.error ? (

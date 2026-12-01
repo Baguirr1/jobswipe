@@ -194,7 +194,9 @@ export default function DiscoverScreen() {
         </View>
       ) : null}
 
-      {filters.sort === 'match' ? <RankingNote status={modelState} usingModel={!!params} /> : null}
+      {filters.sort === 'match' ? (
+        <RankingNote status={modelState} usingModel={!!params} side="seeker" />
+      ) : null}
 
       {feed.error ? (
         <Pressable onPress={feed.clearError} className="mx-5 mb-2 rounded-xl bg-red-50 px-4 py-3">
@@ -217,7 +219,7 @@ export default function DiscoverScreen() {
           <View className="flex-1 items-center justify-center">
             <ActivityIndicator size="large" color="#6C47FF" />
             <Text className="mt-3 text-gray-500">
-              {modelState.state === 'loading' ? 'Loading your ranking model…' : 'Finding your best matches…'}
+              {modelState.state === 'loading' ? 'Getting your matches ready…' : 'Finding your best matches…'}
             </Text>
           </View>
         ) : (
