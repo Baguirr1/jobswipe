@@ -6,6 +6,7 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { hasAcceptedCurrentPrivacy } from '@/components/PrivacyStatement';
 import { Button } from '@/components/ui';
 import { WebAnalytics } from '@/components/WebAnalytics';
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
@@ -51,6 +52,7 @@ function RootNavigator() {
   }
 
   const signedIn = !!session;
+  const accepted = hasAcceptedCurrentPrivacy(profile?.privacy_accepted_at);
   const onboarded = !!profile?.onboarded;
 
   return (
@@ -59,11 +61,16 @@ function RootNavigator() {
         <Stack.Screen name="sign-in" />
       </Stack.Protected>
 
-      <Stack.Protected guard={signedIn && !onboarded}>
+      {/* Right after sign-up (and whenever the statement changes): accept before anything else. */}
+      <Stack.Protected guard={signedIn && !accepted}>
+        <Stack.Screen name="privacy-consent" />
+      </Stack.Protected>
+
+      <Stack.Protected guard={signedIn && accepted && !onboarded}>
         <Stack.Screen name="onboarding" />
       </Stack.Protected>
 
-      <Stack.Protected guard={signedIn && onboarded}>
+      <Stack.Protected guard={signedIn && accepted && onboarded}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="chat/[matchId]" options={{ headerShown: true, title: '' }} />
         <Stack.Screen
@@ -73,6 +80,12 @@ function RootNavigator() {
         <Stack.Screen name="review/[jobId]" options={{ headerShown: true, title: 'Applicants' }} />
         <Stack.Screen name="insights/[jobId]" options={{ headerShown: true, title: 'Insights' }} />
         <Stack.Screen name="profile-edit" options={{ headerShown: true, title: 'Edit profile' }} />
+        <Stack.Screen name="privacy" options={{ headerShown: true, title: 'Privacy statement' }} />
+      </Stack.Protected>
+
+      {/* Reachable from the Profile tab and from "I don't agree" on the consent screen. */}
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="delete-account" options={{ headerShown: true, title: 'Delete account' }} />
       </Stack.Protected>
     </Stack>
   );

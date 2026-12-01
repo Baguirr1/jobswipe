@@ -15,6 +15,8 @@ export interface Profile {
   /** Two-letter US state (or DC) the candidate lives in; private to them. */
   home_state: string | null;
   onboarded: boolean;
+  /** When the user accepted the privacy statement; null until they do. */
+  privacy_accepted_at: string | null;
   created_at: string;
   updated_at: string;
 }
