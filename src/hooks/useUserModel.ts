@@ -32,7 +32,18 @@ export type UserModelState =
   | { state: 'ready'; model: UserModel }
   | { state: 'error'; message: string };
 
-const cacheKey = (side: Side, userId: string) => `jobswipe.userModel.${side}.${userId}`;
+const CACHE_PREFIX = 'jobswipe.userModel.';
+const cacheKey = (side: Side, userId: string) => `${CACHE_PREFIX}${side}.${userId}`;
+
+/** Remove every cached ranking model from this device (sign-out, account deletion). */
+export async function clearCachedUserModels(): Promise<void> {
+  try {
+    const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(CACHE_PREFIX));
+    if (keys.length) await AsyncStorage.multiRemove(keys);
+  } catch {
+    // Storage unavailable: nothing was cached there either.
+  }
+}
 
 /**
  * Most recent 10:00 UTC. Training runs at 4 a.m. New York time (08:00 or 09:00

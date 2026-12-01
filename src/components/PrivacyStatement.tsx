@@ -1,13 +1,16 @@
 import { Text, View } from 'react-native';
 
 /** Shown on the consent screen after sign-up and under Profile → Privacy statement. */
-export const PRIVACY_LAST_UPDATED = 'November 30, 2026';
+export const PRIVACY_LAST_UPDATED = 'December 1, 2026';
 
 /**
  * When this version took effect. Users who accepted before it are asked to
  * accept again, so bump it (and PRIVACY_LAST_UPDATED) when the text changes.
  */
-export const PRIVACY_EFFECTIVE_AT = '2026-11-30T00:00:00Z';
+// Just after this version went live (pushed 00:56 UTC; Vercel builds in ~2-3 min):
+// everyone who accepted the earlier text, which didn't mention Modal or
+// recruiters' rankings, is asked to review it again.
+export const PRIVACY_EFFECTIVE_AT = '2026-12-01T01:01:00Z';
 
 export function hasAcceptedCurrentPrivacy(acceptedAt: string | null | undefined): boolean {
   return !!acceptedAt && new Date(acceptedAt).getTime() >= new Date(PRIVACY_EFFECTIVE_AT).getTime();
@@ -34,7 +37,7 @@ const SECTIONS: Section[] = [
     heading: 'How we use it',
     bullets: [
       'To recommend jobs. Your title, skills, bio and resume are turned into an AI "embedding" that is compared with job listings to produce match scores. Contact details (name, email, phone, address, links) are removed before this step. The embedding model runs on our own database provider; your profile is not sent to an outside AI company.',
-      'To personalize your ranking. Once a day we train a small model on your own swipes (job titles, skills, salary ranges, remote or on-site, and match scores; never your name, email, bio or resume) on Modal, a cloud computing provider. It is stored under a code made from your user ID so the app can load it, and it orders your jobs (or, for recruiters, your applicants) only if it predicted your recent swipes better than the standard match score.',
+      'To personalize your ranking. Once a day we train a small model on your own swipes (job titles, skills, salary ranges, remote or on-site, and match scores; never your name, email, bio or resume) on Modal, a cloud computing provider. It is stored under a code made from your user ID so the app can load it, and it orders your jobs (or, for recruiters, your applicants) only if it predicted your recent swipes better than the standard match score. If you apply to a job posted in JobSwipe, that recruiter’s ranking can also learn from their yes or no on your job title, skills and salary range.',
       'To improve recommendations. We study swipe data to make match scores more accurate. Data used for this has names, emails, bios and resume text removed, and your user ID replaced with a short code.',
       'To run the app: signing you in, showing your saved jobs and delivering chat messages.',
     ],
@@ -61,13 +64,13 @@ const SECTIONS: Section[] = [
   {
     heading: 'On your device',
     body:
-      'The app keeps you signed in and remembers your job filters on this device. Signing out removes your sign-in from the device.',
+      'The app keeps you signed in and remembers your job filters and your personal ranking settings on this device. Signing out removes your sign-in and your ranking settings from the device.',
   },
   {
     heading: 'Your choices',
     bullets: [
       'You can view and change your profile at any time under Profile → Edit profile.',
-      'You can delete your account at any time under Profile → Delete account. This permanently removes your account, profile, resume, swipes, saved jobs, matches and messages. For recruiters, it also removes your job listings. Deletion takes effect immediately and cannot be undone. Your personalized ranking model is removed at the next daily training run, within 24 hours. Data used to improve recommendations that had already been de-identified (see above) cannot be linked back to you, so it is not affected.',
+      'You can delete your account at any time under Profile → Delete account. This permanently removes your account, profile, resume, swipes, saved jobs, matches and messages. For recruiters, it also removes your job listings. Deletion takes effect immediately and cannot be undone. Your personalized ranking model is removed at the next daily training run, within 24 hours. Data already used to improve recommendations (see above) is stored only under a short code, not your name or email, and is not linked back to you, so it is not affected.',
     ],
   },
   {
