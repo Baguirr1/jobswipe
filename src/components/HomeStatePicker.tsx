@@ -1,6 +1,7 @@
 import { Check, ChevronDown, House, X } from 'lucide-react-native';
 import { useState } from 'react';
-import { FlatList, Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { STATE_OPTIONS, stateName } from '@/lib/costOfLiving';
 
@@ -21,6 +22,7 @@ export function HomeStatePicker({
   onChange: (state: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const { bottom } = useSafeAreaInsets();
   const pick = (state: string | null) => {
     setOpen(false);
     if (state !== value) onChange(state);
@@ -52,7 +54,7 @@ export function HomeStatePicker({
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <Pressable className="flex-1 bg-black/40" onPress={() => setOpen(false)} accessibilityLabel="Close" />
-        <View className="h-[75%] w-full max-w-lg self-center rounded-t-3xl bg-white">
+        <View className="h-[75%] w-full max-w-lg self-center overflow-hidden rounded-t-3xl bg-white">
           <View className="flex-row items-center border-b border-gray-100 px-6 pb-3 pt-5">
             <View className="flex-1">
               <Text accessibilityRole="header" className="text-xl font-extrabold text-gray-900">Where do you live?</Text>
@@ -67,26 +69,25 @@ export function HomeStatePicker({
               <X size={18} color="#374151" />
             </Pressable>
           </View>
-          <FlatList
-            data={STATE_OPTIONS}
-            keyExtractor={(s) => s.code}
-            initialNumToRender={20}
-            contentContainerClassName="px-3 py-2"
-            ListHeaderComponent={
-              value ? (
-                <Pressable
-                  onPress={() => pick(null)}
-                  accessibilityRole="button"
-                  className="min-h-12 justify-center rounded-xl px-3"
-                >
-                  <Text className="text-sm font-semibold text-red-700">Clear (compare with the US average)</Text>
-                </Pressable>
-              ) : undefined
-            }
-            renderItem={({ item }) => {
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: bottom + 8 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {value ? (
+              <Pressable
+                onPress={() => pick(null)}
+                accessibilityRole="button"
+                className="min-h-12 justify-center rounded-xl px-3"
+              >
+                <Text className="text-sm font-semibold text-red-700">Clear (compare with the US average)</Text>
+              </Pressable>
+            ) : null}
+            {STATE_OPTIONS.map((item) => {
               const selected = item.code === value;
               return (
                 <Pressable
+                  key={item.code}
                   onPress={() => pick(item.code)}
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
@@ -99,8 +100,8 @@ export function HomeStatePicker({
                   {selected ? <Check size={18} color="#6C47FF" /> : <View style={{ width: 18 }} />}
                 </Pressable>
               );
-            }}
-          />
+            })}
+          </ScrollView>
         </View>
       </Modal>
     </>
