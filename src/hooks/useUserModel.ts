@@ -34,6 +34,19 @@ export type UserModelState =
 
 const cacheKey = (side: Side, userId: string) => `jobswipe.userModel.${side}.${userId}`;
 
+/**
+ * Most recent 10:00 UTC. Training runs at 4 a.m. New York time (08:00 or 09:00
+ * UTC depending on daylight saving) and takes about a minute, so anything
+ * fetched before this moment may predate this morning's models.
+ */
+function lastRetrainBoundary(now = new Date()): number {
+  const b = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 10);
+  return b <= now.getTime() ? b : b - 24 * 3600_000;
+}
+
+const isFresh = (fetchedAt: number) =>
+  Date.now() - fetchedAt < CACHE_HOURS * 3600_000 && fetchedAt >= lastRetrainBoundary();
+
 async function readCache(key: string): Promise<{ model: UserModel; fetchedAt: number } | null> {
   try {
     const raw = await AsyncStorage.getItem(key);
@@ -85,7 +98,7 @@ export function useUserModel(side: Side, userId: string | undefined): UserModelS
     (async () => {
       const cached = await readCache(key);
       if (cached && !cancelled) setState({ state: 'ready', model: cached.model });
-      if (cached && Date.now() - cached.fetchedAt < CACHE_HOURS * 3600_000) return;
+      if (cached && isFresh(cached.fetchedAt)) return;
 
       try {
         const model = await fetchUserModel(side);
