@@ -1,18 +1,24 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DeleteAccountForm } from '@/components/DeleteAccountForm';
 import { PrivacyStatement } from '@/components/PrivacyStatement';
 import { Button } from '@/components/ui';
 import { acceptPrivacyStatement } from '@/lib/api';
 import { useAuth } from '@/providers/AuthProvider';
 
-/** Shown once right after sign-up (and again if the statement changes), before onboarding. */
+/**
+ * Shown once right after sign-up (and again if the statement changes), before
+ * onboarding. "I don't agree" shows the delete form here instead of opening the
+ * delete-account route: this must stay the only screen the root layout allows
+ * at this stage (see the note in src/app/_layout.tsx).
+ */
 export default function PrivacyConsent() {
   const { refreshProfile } = useAuth();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [declining, setDeclining] = useState(false);
 
   const accept = async () => {
     setSaving(true);
@@ -27,6 +33,14 @@ export default function PrivacyConsent() {
       setSaving(false);
     }
   };
+
+  if (declining) {
+    return (
+      <SafeAreaView className="flex-1 bg-gray-50">
+        <DeleteAccountForm onCancel={() => setDeclining(false)} />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50">
@@ -47,7 +61,7 @@ export default function PrivacyConsent() {
           <Button
             title="I don’t agree — delete my account"
             variant="ghost"
-            onPress={() => router.push('/delete-account')}
+            onPress={() => setDeclining(true)}
             disabled={saving}
             className="mt-1"
           />

@@ -55,6 +55,11 @@ function RootNavigator() {
   const accepted = hasAcceptedCurrentPrivacy(profile?.privacy_accepted_at);
   const onboarded = !!profile?.onboarded;
 
+  // When the current screen becomes protected, Expo Router replaces it with the
+  // first allowed route in *file-system* order (not the order listed below).
+  // So each stage must allow exactly one entry screen, or one that sorts first
+  // ("(tabs)" does). Adding a second screen to the sign-in, privacy-consent or
+  // onboarding stage can land users on the wrong screen.
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={!signedIn}>
@@ -81,10 +86,6 @@ function RootNavigator() {
         <Stack.Screen name="insights/[jobId]" options={{ headerShown: true, title: 'Insights' }} />
         <Stack.Screen name="profile-edit" options={{ headerShown: true, title: 'Edit profile' }} />
         <Stack.Screen name="privacy" options={{ headerShown: true, title: 'Privacy statement' }} />
-      </Stack.Protected>
-
-      {/* Reachable from the Profile tab and from "I don't agree" on the consent screen. */}
-      <Stack.Protected guard={signedIn}>
         <Stack.Screen name="delete-account" options={{ headerShown: true, title: 'Delete account' }} />
       </Stack.Protected>
     </Stack>
