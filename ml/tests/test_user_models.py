@@ -102,6 +102,26 @@ def test_model_that_only_ties_gte_small_is_not_used():
     assert "params" not in out
 
 
+def test_beating_a_worse_than_chance_gte_small_is_not_enough(monkeypatch):
+    """0.45 beats gte-small's 0.30, but it's still worse than a coin flip."""
+    import build_pipeline
+
+    scores = iter([0.45, 0.30])  # _auc is called for the model first, then gte-small
+    monkeypatch.setattr(build_pipeline, "_auc", lambda y, s: next(scores))
+    out = evaluate_user(frame(skills_driven_user()))
+    assert (out["auc_logistic"], out["auc_gte_small"]) == (0.45, 0.30)
+    assert out["active"] == GTE_SMALL and "chance" in out["reason"]
+    assert "params" not in out
+
+
+def test_exactly_chance_is_not_enough(monkeypatch):
+    import build_pipeline
+
+    scores = iter([0.5, 0.2])
+    monkeypatch.setattr(build_pipeline, "_auc", lambda y, s: next(scores))
+    assert evaluate_user(frame(skills_driven_user()))["active"] == GTE_SMALL
+
+
 def test_test_swipes_are_the_newest_ones():
     """The model is tested only on swipes made after everything it trained on."""
     rows = skills_driven_user()

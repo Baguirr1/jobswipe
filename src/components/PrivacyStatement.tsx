@@ -33,7 +33,8 @@ const SECTIONS: Section[] = [
   {
     heading: 'How we use it',
     bullets: [
-      'To recommend jobs. Your title, skills, bio and resume are turned into an AI "embedding" that is compared with job listings to produce match scores. Contact details (name, email, phone, address, links) are removed before this step. The AI model runs on our own database provider; your profile is not sent to an outside AI company.',
+      'To recommend jobs. Your title, skills, bio and resume are turned into an AI "embedding" that is compared with job listings to produce match scores. Contact details (name, email, phone, address, links) are removed before this step. The embedding model runs on our own database provider; your profile is not sent to an outside AI company.',
+      'To personalize your ranking. Once a day we train a small model on your own swipes (job titles, skills, salary ranges, remote or on-site, and match scores; never your name, email, bio or resume) on Modal, a cloud computing provider. It is stored under a code made from your user ID so the app can load it, and it orders your jobs (or, for recruiters, your applicants) only if it predicted your recent swipes better than the standard match score.',
       'To improve recommendations. We study swipe data to make match scores more accurate. Data used for this has names, emails, bios and resume text removed, and your user ID replaced with a short code.',
       'To run the app: signing you in, showing your saved jobs and delivering chat messages.',
     ],
@@ -50,7 +51,7 @@ const SECTIONS: Section[] = [
   {
     heading: 'Who we share it with',
     body:
-      'We do not sell your data or use it for advertising. It is stored with Supabase, which hosts our database and sign-in. The web version of the app is served by Vercel. These providers process data only to run the service for us.',
+      'We do not sell your data or use it for advertising. It is stored with Supabase, which hosts our database and sign-in. The web version of the app is served by Vercel. Modal runs the daily training of personalized ranking models, using only the fields listed above. These providers process data only to run the service for us.',
   },
   {
     heading: 'Usage statistics (web only)',
@@ -66,7 +67,7 @@ const SECTIONS: Section[] = [
     heading: 'Your choices',
     bullets: [
       'You can view and change your profile at any time under Profile → Edit profile.',
-      'You can delete your account at any time under Profile → Delete account. This permanently removes your account, profile, resume, swipes, saved jobs, matches and messages. For recruiters, it also removes your job listings. Deletion takes effect immediately and cannot be undone. Data used to improve recommendations that had already been de-identified (see above) cannot be linked back to you, so it is not affected.',
+      'You can delete your account at any time under Profile → Delete account. This permanently removes your account, profile, resume, swipes, saved jobs, matches and messages. For recruiters, it also removes your job listings. Deletion takes effect immediately and cannot be undone. Your personalized ranking model is removed at the next daily training run, within 24 hours. Data used to improve recommendations that had already been de-identified (see above) cannot be linked back to you, so it is not affected.',
     ],
   },
   {

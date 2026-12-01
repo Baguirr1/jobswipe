@@ -184,6 +184,7 @@ MIN_USER_SWIPES = 20   # fewer than this: too little to train and test one perso
 MIN_EACH_LABEL = 3     # right AND left swipes needed, overall
 TEST_SHARE = 0.3       # the newest 30% of a person's swipes test their model...
 MIN_TEST = 6           # ...and never fewer than 6
+CHANCE_AUC = 0.5       # a model must also beat a coin flip, not just a weak gte-small
 LOGISTIC, GTE_SMALL = "logistic", "gte_small"
 
 
@@ -214,7 +215,8 @@ def evaluate_user(rows):
     The newest swipes are held out, the model is fit on the earlier ones, and both
     rankers score the held-out swipes: the logistic model by its decision function,
     gte-small by the embedding similarity itself. The model is used only if its
-    ROC AUC is strictly higher; a tie keeps gte-small.
+    ROC AUC is strictly higher than gte-small's AND above 0.5 (chance); a tie, or a
+    "win" over a gte-small that was itself worse than chance, keeps gte-small.
     """
     rows = rows.assign(_t=pd.to_datetime(rows["created_at"], utc=True, errors="coerce"))
     rows = rows.sort_values("_t", kind="stable").reset_index(drop=True)
@@ -246,7 +248,9 @@ def evaluate_user(rows):
     out["auc_logistic"] = round(_auc(y_test, logistic_scores), 4)
     out["auc_gte_small"] = round(_auc(y_test, gte_scores), 4)
 
-    if out["auc_logistic"] > out["auc_gte_small"]:
+    if out["auc_logistic"] <= CHANCE_AUC:
+        out["reason"] = "your model isn't better than chance on your recent swipes yet"
+    elif out["auc_logistic"] > out["auc_gte_small"]:
         out["active"] = LOGISTIC
         out["reason"] = "your model ranked your recent swipes better than gte-small"
         # Serve a model fit on all of this person's swipes, newest included.
@@ -268,10 +272,10 @@ def train_user_models(df):
     return {
         "built_at": datetime.now(timezone.utc).isoformat(),
         "model": "per-user swipe-fit: JobFitFeatures -> StandardScaler -> LogisticRegression",
-        "rule": "logistic is used only if its ROC AUC beats gte-small similarity on the "
-                "person's newest swipes; otherwise gte-small",
+        "rule": "logistic is used only if its ROC AUC beats both gte-small similarity and "
+                "0.5 (chance) on the person's newest swipes; otherwise gte-small",
         "settings": {"min_user_swipes": MIN_USER_SWIPES, "min_each_label": MIN_EACH_LABEL,
-                     "test_share": TEST_SHARE, "min_test": MIN_TEST},
+                     "test_share": TEST_SHARE, "min_test": MIN_TEST, "chance_auc": CHANCE_AUC},
         "summary": summary,
         "sklearn_version": sklearn.__version__,
         "users": users,
