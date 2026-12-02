@@ -70,6 +70,7 @@ export type ProfileUpdate = Partial<
     | 'target_salary_min'
     | 'target_salary_max'
     | 'home_state'
+    | 'job_search_status'
     | 'onboarded'
   >
 >;

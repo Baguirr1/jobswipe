@@ -1,12 +1,16 @@
 import { router } from 'expo-router';
-import { Banknote, Camera, CircleCheck, FileText, Pencil, Plus, Sparkles, UserRound } from 'lucide-react-native';
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Banknote, Camera, Check, ChevronDown, ChevronRight, CircleCheck, FileText, LogOut, Pencil, Plus, ShieldCheck, Sparkles, UserRound } from 'lucide-react-native';
+import { type ReactNode, useState } from 'react';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { SwipeBackground } from '@/components/SwipeBackground';
-import { Avatar, Button, Tag } from '@/components/ui';
+import { Avatar, Tag } from '@/components/ui';
+import { updateProfile } from '@/lib/api';
 import { stateName } from '@/lib/costOfLiving';
 import { formatSalaryRange } from '@/lib/format';
+import { JOB_SEARCH_STATUS_INFO, JOB_SEARCH_STATUSES, type JobSearchStatus, jobSearchStatusInfo } from '@/lib/jobSearchStatus';
+import { profileCompleteness } from '@/lib/profileCompleteness';
+import type { Profile } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 
 export default function ProfileScreen() {
@@ -39,11 +43,15 @@ export default function ProfileScreen() {
           </View>
           <Text accessibilityRole="header" className="mt-4 text-2xl font-extrabold tracking-tight text-gray-900">{profile.full_name || 'Your profile'}</Text>
           <Text className="mt-1 text-base text-gray-600">{isCandidate ? profile.target_title || 'Job seeker' : 'Recruiter'}</Text>
-          <View className="mt-4 self-start rounded-full bg-brand-light px-3 py-1.5">
-            <Text className="text-xs font-semibold text-brand-dark">{isCandidate ? 'Ready for the next move' : 'Finding great talent'}</Text>
-          </View>
+          {isCandidate ? <JobSearchStatusBadge profile={profile} /> : (
+            <View className="mt-4 self-start rounded-full bg-brand-light px-3 py-1.5">
+              <Text className="text-xs font-semibold text-brand-dark">Finding great talent</Text>
+            </View>
+          )}
         </View>
       </View>
+
+      <CompletenessCard profile={profile} />
 
       <ProfileSection title="About" icon={<UserRound size={18} color="#6C47FF" />}>
         {profile.bio ? <Text className="text-base leading-6 text-gray-700">{profile.bio}</Text> : <EmptyPrompt label="Add a bio" hint={isCandidate ? 'Tell recruiters a little about yourself and what you’d like to do next.' : 'Introduce yourself and the people you’re looking to hire.'} onPress={() => router.push('/profile-edit')} />}
@@ -66,16 +74,135 @@ export default function ProfileScreen() {
           <Text className="mt-1 text-xs text-gray-500">Only you can see this</Text>
         </ProfileSection>
       </> : null}
-      <Button title="Privacy statement" variant="secondary" onPress={() => router.push('/privacy')} className="mt-2" />
-      <Button title="Sign out" variant="ghost" onPress={signOut} className="mt-2" />
+      <Text accessibilityRole="header" className="mb-2 ml-1 mt-4 text-xs font-semibold uppercase tracking-wider text-gray-500">Account</Text>
+      <View className="overflow-hidden rounded-3xl border border-purple-100 bg-white">
+        <AccountRow icon={<ShieldCheck size={18} color="#6C47FF" />} label="Privacy statement" onPress={() => router.push('/privacy')} />
+        <View className="ml-16 h-px bg-gray-100" />
+        <AccountRow icon={<LogOut size={18} color="#6C47FF" />} label="Sign out" onPress={signOut} />
+      </View>
       <Pressable
         onPress={() => router.push('/delete-account')}
         accessibilityRole="button"
-        className="mt-2 min-h-12 items-center justify-center active:opacity-60"
+        accessibilityHint="Opens a screen to permanently delete your account"
+        className="mt-8 min-h-12 items-center justify-center active:opacity-60"
       >
         <Text className="text-sm font-semibold text-red-600">Delete account</Text>
       </Pressable>
     </ScrollView>
+  );
+}
+
+function AccountRow({ icon, label, onPress }: { icon: ReactNode; label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} className="min-h-14 flex-row items-center px-5 py-3 active:bg-gray-50">
+      <View className="mr-3 h-8 w-8 items-center justify-center rounded-xl bg-brand-light">{icon}</View>
+      <Text className="flex-1 text-base font-semibold text-gray-900">{label}</Text>
+      <ChevronRight size={18} color="#9CA3AF" />
+    </Pressable>
+  );
+}
+
+function CompletenessCard({ profile }: { profile: Profile }) {
+  const { percent, items, next } = profileCompleteness(profile);
+  if (!next) return null;
+  const done = items.filter((item) => item.done).length;
+  return (
+    <Pressable
+      onPress={() => router.push('/profile-edit')}
+      accessibilityRole="button"
+      accessibilityLabel={`Profile ${percent}% complete. Next: ${next.label}`}
+      accessibilityHint={next.benefit}
+      className="mb-4 rounded-3xl border border-purple-100 bg-white p-5 active:opacity-80"
+    >
+      <View className="flex-row items-baseline justify-between">
+        <Text className="text-base font-bold text-gray-900">Profile {percent}% complete</Text>
+        <Text className="text-xs font-semibold text-gray-500">{done} of {items.length}</Text>
+      </View>
+      <View
+        className="mt-3 h-2 overflow-hidden rounded-full bg-brand-light"
+        accessibilityRole="progressbar"
+        accessibilityValue={{ min: 0, max: 100, now: percent }}
+      >
+        <View className="h-full rounded-full bg-brand" style={{ width: `${percent}%` }} />
+      </View>
+      <View className="mt-4 flex-row items-center">
+        <Plus size={16} color="#6C47FF" />
+        <View className="ml-2 flex-1">
+          <Text className="text-sm font-bold text-brand">Next: {next.label}</Text>
+          <Text className="mt-0.5 text-sm leading-5 text-gray-500">{next.benefit}</Text>
+        </View>
+        <ChevronRight size={18} color="#9CA3AF" />
+      </View>
+    </Pressable>
+  );
+}
+
+function JobSearchStatusBadge({ profile }: { profile: Profile }) {
+  const { setProfileLocal } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const info = jobSearchStatusInfo(profile.job_search_status);
+
+  const choose = async (status: JobSearchStatus) => {
+    setOpen(false);
+    if (status === profile.job_search_status) return;
+    const previous = profile;
+    setError(null);
+    setProfileLocal({ ...profile, job_search_status: status });
+    try {
+      setProfileLocal(await updateProfile(profile.id, { job_search_status: status }));
+    } catch {
+      setProfileLocal(previous);
+      setError('Couldn’t update your status. Try again.');
+    }
+  };
+
+  return (
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`Job search status: ${info.label}`}
+        accessibilityHint="Choose how actively you’re looking. Recruiters see this."
+        className="mt-4 min-h-11 flex-row items-center self-start rounded-full bg-brand-light px-4 py-2 active:opacity-70"
+      >
+        <View className={`h-2 w-2 rounded-full ${info.dot}`} />
+        <Text className="ml-2 text-sm font-semibold text-brand-dark">{info.label}</Text>
+        <ChevronDown size={14} color="#4B2BD9" style={{ marginLeft: 4 }} />
+      </Pressable>
+      {error ? <Text accessibilityRole="alert" className="mt-2 text-sm text-red-700">{error}</Text> : null}
+
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable className="flex-1 justify-end bg-black/40" onPress={() => setOpen(false)} accessibilityLabel="Close">
+          <Pressable className="w-full self-center rounded-t-3xl bg-white px-5 pb-10 pt-6" style={{ maxWidth: 680 }} onPress={() => undefined}>
+            <Text accessibilityRole="header" className="text-lg font-bold text-gray-900">How actively are you looking?</Text>
+            <Text className="mb-4 mt-1 text-sm text-gray-500">Recruiters see this on your card.</Text>
+            {JOB_SEARCH_STATUSES.map((status) => {
+              const option = JOB_SEARCH_STATUS_INFO[status];
+              const selected = status === (profile.job_search_status ?? 'open');
+              return (
+                <Pressable
+                  key={status}
+                  onPress={() => choose(status)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected }}
+                  accessibilityLabel={option.label}
+                  accessibilityHint={option.description}
+                  className={`mb-2 min-h-14 flex-row items-center rounded-2xl border px-4 py-3 ${selected ? 'border-brand bg-brand-light' : 'border-gray-200 bg-white'} active:opacity-80`}
+                >
+                  <View className={`h-2.5 w-2.5 rounded-full ${option.dot}`} />
+                  <View className="ml-3 flex-1">
+                    <Text className="text-base font-semibold text-gray-900">{option.label}</Text>
+                    <Text className="mt-0.5 text-sm text-gray-500">{option.description}</Text>
+                  </View>
+                  {selected ? <Check size={18} color="#6C47FF" /> : null}
+                </Pressable>
+              );
+            })}
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </>
   );
 }
 

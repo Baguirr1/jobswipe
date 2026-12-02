@@ -1,3 +1,5 @@
+import type { JobSearchStatus } from '@/lib/jobSearchStatus';
+
 export type UserRole = 'candidate' | 'recruiter';
 export type SwipeDirection = 'left' | 'right';
 
@@ -14,6 +16,8 @@ export interface Profile {
   target_salary_max: number | null;
   /** Two-letter US state (or DC) the candidate lives in; private to them. */
   home_state: string | null;
+  /** How actively a candidate is looking; shown to recruiters. */
+  job_search_status: JobSearchStatus;
   onboarded: boolean;
   /** When the user accepted the privacy statement; null until they do. */
   privacy_accepted_at: string | null;
@@ -153,6 +157,7 @@ export interface CandidateForJob {
   target_salary_min: number | null;
   target_salary_max: number | null;
   resume_text: string | null;
+  job_search_status: JobSearchStatus;
   applied_at: string;
   match_score_percentage: number | null;
 }

@@ -4,6 +4,7 @@ import { ScrollView } from 'react-native-gesture-handler';
 
 import { Avatar, MatchBadge, Tag } from '@/components/ui';
 import { formatSalaryRange } from '@/lib/format';
+import { jobSearchStatusInfo } from '@/lib/jobSearchStatus';
 import type { CandidateForJob } from '@/lib/types';
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
 
 export function CandidateCardFront({ candidate, requiredSkills = [] }: Props) {
   const required = new Set(requiredSkills.map((s) => s.toLowerCase()));
+  const status = jobSearchStatusInfo(candidate.job_search_status);
   return (
     <View className="flex-1 p-6">
       <View className="flex-row items-start justify-between">
@@ -25,6 +27,10 @@ export function CandidateCardFront({ candidate, requiredSkills = [] }: Props) {
       {candidate.target_title ? (
         <Text className="mt-1 text-base text-gray-600">{candidate.target_title}</Text>
       ) : null}
+      <View className="mt-3 flex-row items-center self-start rounded-full bg-gray-100 px-3 py-1">
+        <View className={`h-2 w-2 rounded-full ${status.dot}`} />
+        <Text className="ml-2 text-xs font-semibold text-gray-700">{status.label}</Text>
+      </View>
 
       <View className="mt-5 flex-row items-center rounded-2xl bg-green-50 px-4 py-3">
         <Banknote size={20} color="#16A34A" />
