@@ -2,6 +2,7 @@ import { BarChart3, ChevronDown, ChevronUp } from 'lucide-react-native';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { HomeStatePicker } from '@/components/HomeStatePicker';
 import {
   adjustForCostOfLiving,
   compareToHome,
@@ -145,7 +146,19 @@ function computeInsights(saved: SavedJob[], mySkills: ReadonlySet<string>, targe
   };
 }
 
-export function SavedInsights({ saved, profile }: { saved: SavedJob[]; profile: Profile | null }) {
+export function SavedInsights({
+  saved,
+  profile,
+  homeState: home,
+  savingHome,
+  onHomeStateChange,
+}: {
+  saved: SavedJob[];
+  profile: Profile | null;
+  homeState: string | null;
+  savingHome: boolean;
+  onHomeStateChange: (state: string | null) => void;
+}) {
   const [open, setOpen] = useState(false);
   // Depend only on what computeInsights reads. Skills are keyed by content, so a
   // profile refetch or a home-state change doesn't recompute the insights.
@@ -157,7 +170,6 @@ export function SavedInsights({ saved, profile }: { saved: SavedJob[]; profile: 
   );
   if (!saved.length) return null;
 
-  const home = profile?.home_state ?? null;
   const homeRpp = home ? STATE_RPP[home] : undefined;
   const valueOf = (b: Insights['bestValue'][number]) => (homeRpp ? (b.adjusted * homeRpp) / 100 : b.adjusted);
   const whereOf = (b: Insights['bestValue'][number]) =>
@@ -225,6 +237,7 @@ export function SavedInsights({ saved, profile }: { saved: SavedJob[]; profile: 
           ) : null}
 
           {/* Cost of living */}
+          <HomeStatePicker value={home} saving={savingHome} onChange={onHomeStateChange} />
           <Section title="Best value after cost of living">
             {data.bestValue.length ? (
               <>
