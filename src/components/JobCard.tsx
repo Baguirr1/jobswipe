@@ -1,4 +1,5 @@
 import { Check, ChevronDown, ChevronUp, ExternalLink, MapPin, Zap } from 'lucide-react-native';
+import { useState } from 'react';
 import { Platform, Text, View, type ViewProps } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 
@@ -18,6 +19,8 @@ interface Props {
 }
 
 const MAX_FRONT_SKILLS = 3;
+/** Below this content height (small phones, short browser windows) the front uses a tighter layout. */
+const COMPACT_BELOW = 400;
 
 /**
  * Summary side of the card. Kept short enough to fit a ~390x844 phone without
@@ -37,13 +40,21 @@ export function JobCardFront({ job, me }: Props) {
   ];
   const shown = skills.slice(0, MAX_FRONT_SKILLS);
   const hidden = skills.length - shown.length;
+  const [contentHeight, setContentHeight] = useState<number | null>(null);
+  const compact = contentHeight != null && contentHeight < COMPACT_BELOW;
 
+  // Text with numberOfLines may shrink on web (it gets overflow: hidden), so a
+  // full card squashed the company and pay lines to nothing. Those lines are
+  // shrink-0; the skill chips below are what gets clipped when space runs out.
   return (
     <View className="flex-1">
       <SwipeBackground dark />
       <View className="flex-1 p-6">
-        <View className="flex-1 overflow-hidden">
-          <View className="flex-row items-start justify-between">
+        <View
+          className="flex-1 overflow-hidden"
+          onLayout={(e) => setContentHeight(Math.round(e.nativeEvent.layout.height))}
+        >
+          <View className="shrink-0 flex-row items-start justify-between">
             <CompanyLogo uri={job.company_logo} name={job.company_name} size={56} />
             {job.match_score_percentage != null ? (
               <View className="items-end rounded-2xl bg-white/15 px-3 py-2">
@@ -56,7 +67,7 @@ export function JobCardFront({ job, me }: Props) {
           </View>
 
           <View
-            className={`mt-6 self-start flex-row items-center rounded-full px-3 py-1 ${
+            className={`${compact ? 'mt-4' : 'mt-6'} shrink-0 self-start flex-row items-center rounded-full px-3 py-1 ${
               imported ? 'bg-white/15' : 'bg-green-400/25'
             }`}
           >
@@ -71,24 +82,29 @@ export function JobCardFront({ job, me }: Props) {
             </Text>
           </View>
 
-          <Text className="mt-3 text-3xl font-extrabold leading-9 text-white" numberOfLines={3}>{job.title}</Text>
-          <Text className="mt-1.5 text-lg font-medium text-purple-100" numberOfLines={1}>{job.company_name}</Text>
-          <View className="mt-3 flex-row items-center">
+          <Text
+            className={`shrink-0 font-extrabold text-white ${compact ? 'mt-2.5 text-2xl leading-8' : 'mt-3 text-3xl leading-9'}`}
+            numberOfLines={compact ? 2 : 3}
+          >
+            {job.title}
+          </Text>
+          <Text className="mt-1.5 shrink-0 text-lg font-medium text-purple-100" numberOfLines={1}>{job.company_name}</Text>
+          <View className={`${compact ? 'mt-2' : 'mt-3'} shrink-0 flex-row items-center`}>
             <MapPin size={15} color="#DDD6FE" />
-            <Text className="ml-2 flex-1 text-sm text-purple-100" numberOfLines={2}>
+            <Text className="ml-2 flex-1 text-sm text-purple-100" numberOfLines={compact ? 1 : 2}>
               {[job.location, workplaceTypeLabel(job.workplace_type) ?? (job.is_remote ? 'Remote' : 'On-site'), employmentTypeLabel(job.employment_type)]
                 .filter(Boolean).join(' · ')}
             </Text>
           </View>
           <Text
-            className={`mt-3 ${pay.estimated ? 'text-xl font-semibold text-purple-100' : 'text-2xl font-bold text-white'}`}
+            className={`${compact ? 'mt-2' : 'mt-3'} shrink-0 ${pay.estimated ? 'text-xl font-semibold text-purple-100' : 'text-2xl font-bold text-white'}`}
             numberOfLines={1}
           >
             {pay.text}
           </Text>
 
           {shown.length > 0 ? (
-            <View className="mt-5 flex-row flex-wrap items-center">
+            <View className={`${compact ? 'mt-3' : 'mt-5'} flex-row flex-wrap items-center`}>
               {shown.map(({ label, have }) =>
                 have ? (
                   <View
