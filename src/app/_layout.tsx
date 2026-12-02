@@ -85,6 +85,7 @@ function RootNavigator() {
         <Stack.Screen name="review/[jobId]" options={{ headerShown: true, title: 'Applicants' }} />
         <Stack.Screen name="insights/[jobId]" options={{ headerShown: true, title: 'Insights' }} />
         <Stack.Screen name="profile-edit" options={{ headerShown: true, title: 'Edit profile' }} />
+        <Stack.Screen name="profile-preview" options={{ headerShown: true, title: 'Your card' }} />
         <Stack.Screen name="privacy" options={{ headerShown: true, title: 'Privacy statement' }} />
         <Stack.Screen name="delete-account" options={{ headerShown: true, title: 'Delete account' }} />
       </Stack.Protected>

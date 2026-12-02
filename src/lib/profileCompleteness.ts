@@ -1,7 +1,8 @@
+import type { ProfileField } from '@/lib/profileFields';
 import type { Profile } from '@/lib/types';
 
 export interface CompletenessItem {
-  key: string;
+  key: ProfileField;
   done: boolean;
   /** Short call to action, e.g. "Add your resume". */
   label: string;

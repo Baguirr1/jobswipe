@@ -81,22 +81,41 @@ export async function updateProfile(userId: string, patch: ProfileUpdate): Promi
   );
 }
 
+/**
+ * The object path of a photo this app uploaded to the user's own avatars folder,
+ * or null for anything else (another project, another bucket, an external URL).
+ */
+function ownAvatarPath(userId: string, url: string | null | undefined): string | null {
+  const folder = `${userId}/`;
+  const prefix = supabase.storage.from('avatars').getPublicUrl(folder).data.publicUrl;
+  if (!url?.startsWith(prefix)) return null;
+  // uploadAvatar names files <timestamp>.<ext>, so anything else isn't ours to delete.
+  const name = url.slice(prefix.length).split('?')[0] ?? '';
+  return /^\d+\.[a-z]+$/.test(name) ? folder + name : null;
+}
+
 export async function uploadAvatar(
   userId: string,
   bytes: ArrayBuffer,
   contentType: string,
   extension: string,
+  previousUrl?: string | null,
 ): Promise<Profile> {
   const avatars = supabase.storage.from('avatars');
   const path = `${userId}/${Date.now()}.${extension}`;
   unwrap(await avatars.upload(path, bytes, { contentType }));
   const { data: { publicUrl } } = avatars.getPublicUrl(path);
+  let saved: Profile;
   try {
-    return await updateProfile(userId, { avatar_url: publicUrl });
+    saved = await updateProfile(userId, { avatar_url: publicUrl });
   } catch (error) {
     await avatars.remove([path]).catch(() => undefined);
     throw error;
   }
+  // The new photo is saved; tidy up the one it replaced. A failure here only leaves a stray file.
+  const previousPath = ownAvatarPath(userId, previousUrl);
+  if (previousPath && previousPath !== path) await avatars.remove([previousPath]).catch(() => undefined);
+  return saved;
 }
 
 // ---------- Candidate feed ----------
