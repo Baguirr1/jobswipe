@@ -1,7 +1,8 @@
-import { BarChart3, ChevronDown, ChevronUp } from 'lucide-react-native';
+import { BarChart3, ChevronDown, ChevronRight, ChevronUp } from 'lucide-react-native';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { HomeStatePicker } from '@/components/HomeStatePicker';
 import {
   adjustForCostOfLiving,
   compareToHome,
@@ -76,7 +77,7 @@ interface Insights {
   payCount: number;
   estimatedCount: number;
   aboveTarget: number | null;
-  bestValue: { title: string; company: string; adjusted: number; state: string; rpp: number }[];
+  bestValue: { jobId: string; title: string; company: string; adjusted: number; state: string; rpp: number }[];
   appliedTotal: number;
   responseRate: number | null;
   followUps: number;
@@ -108,7 +109,7 @@ function computeInsights(saved: SavedJob[], mySkills: ReadonlySet<string>, targe
       if (pay.estimated) estimatedCount++;
     }
     const col = colForJob(job);
-    if (col) bestValue.push({ title: job.title, company: job.company_name, adjusted: col.adjusted, state: col.state, rpp: col.rpp });
+    if (col) bestValue.push({ jobId: job.id, title: job.title, company: job.company_name, adjusted: col.adjusted, state: col.state, rpp: col.rpp });
 
     for (const raw of job.required_skills) {
       const key = raw.trim().toLowerCase();
@@ -145,19 +146,55 @@ function computeInsights(saved: SavedJob[], mySkills: ReadonlySet<string>, targe
   };
 }
 
-export function SavedInsights({ saved, profile }: { saved: SavedJob[]; profile: Profile | null }) {
+/** Pay target for "Meets your target": the middle of the range, or whichever end is set. */
+function targetOf(min: number | null, max: number | null): { amount: number; isMid: boolean } | null {
+  if (min && max) return { amount: (min + max) / 2, isMid: true };
+  const one = min || max;
+  return one ? { amount: one, isMid: false } : null;
+}
+
+/** "12 of 17 are estimates" / "All posted" / "All estimates" */
+function payCaption(payCount: number, estimatedCount: number): string {
+  if (!payCount) return 'No pay listed yet';
+  if (!estimatedCount) return 'All posted';
+  if (estimatedCount === payCount) return 'All estimates';
+  return `${estimatedCount} of ${payCount} are estimates`;
+}
+
+export function SavedInsights({
+  saved,
+  profile,
+  homeState: home,
+  savingHome,
+  onHomeStateChange,
+  onOpenJob,
+}: {
+  saved: SavedJob[];
+  profile: Profile | null;
+  homeState: string | null;
+  savingHome: boolean;
+  onHomeStateChange: (state: string | null) => void;
+  /** Called when a "Best value" row is tapped. */
+  onOpenJob?: (jobId: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   // Depend only on what computeInsights reads. Skills are keyed by content, so a
   // profile refetch or a home-state change doesn't recompute the insights.
   const skillsKey = (profile?.skills ?? []).map((s) => s.trim().toLowerCase()).join(SKILL_SEP);
   const targetMin = profile?.target_salary_min ?? null;
+  const targetMax = profile?.target_salary_max ?? null;
   const data = useMemo(
-    () => computeInsights(saved, new Set(skillsKey ? skillsKey.split(SKILL_SEP) : []), targetMin),
-    [saved, skillsKey, targetMin],
+    () =>
+      computeInsights(
+        saved,
+        new Set(skillsKey ? skillsKey.split(SKILL_SEP) : []),
+        targetOf(targetMin, targetMax)?.amount ?? null,
+      ),
+    [saved, skillsKey, targetMin, targetMax],
   );
+  const target = targetOf(targetMin, targetMax);
   if (!saved.length) return null;
 
-  const home = profile?.home_state ?? null;
   const homeRpp = home ? STATE_RPP[home] : undefined;
   const valueOf = (b: Insights['bestValue'][number]) => (homeRpp ? (b.adjusted * homeRpp) / 100 : b.adjusted);
   const whereOf = (b: Insights['bestValue'][number]) =>
@@ -190,30 +227,34 @@ export function SavedInsights({ saved, profile }: { saved: SavedJob[]; profile: 
       {open ? (
         <View className="gap-3 border-t border-purple-50 px-5 pb-5 pt-4">
           {/* Stat tiles */}
-          <View className="flex-row gap-3">
+          {/* Response rate only shows once something is applied; the rest reflow in pairs. */}
+          {pairs([
             <Stat
+              key="pay"
               label="Median pay"
               value={data.medianPay != null ? usdK(data.medianPay) : '—'}
-              caption={
-                data.payCount
-                  ? `${data.payCount} with pay${data.estimatedCount ? ` · ${data.estimatedCount} est.` : ''}`
-                  : 'No pay listed yet'
-              }
-            />
+              caption={payCaption(data.payCount, data.estimatedCount)}
+            />,
+            data.responseRate != null ? (
+              <Stat
+                key="response"
+                label="Response rate"
+                value={`${Math.round(data.responseRate * 100)}%`}
+                caption={`of ${data.appliedTotal} applied`}
+              />
+            ) : null,
             <Stat
-              label="Response rate"
-              value={data.responseRate != null ? `${Math.round(data.responseRate * 100)}%` : '—'}
-              caption={data.appliedTotal ? `of ${data.appliedTotal} applied` : 'Mark jobs as applied'}
-            />
-          </View>
-          <View className="flex-row gap-3">
-            <Stat
+              key="target"
               label="Meets your target"
               value={data.aboveTarget != null && data.payCount ? `${data.aboveTarget}/${data.payCount}` : '—'}
-              caption={profile?.target_salary_min ? `at ${usdK(profile.target_salary_min)}+` : 'Set a target in Profile'}
-            />
-            <Stat label="Remote" value={`${Math.round(data.remoteShare * 100)}%`} caption="of saved jobs" />
-          </View>
+              caption={
+                target
+                  ? `at ${usdK(target.amount)}+${target.isMid ? ' (middle of your range)' : ''}`
+                  : 'Set a target in Profile'
+              }
+            />,
+            <Stat key="remote" label="Remote" value={`${Math.round(data.remoteShare * 100)}%`} caption="of saved jobs" />,
+          ])}
 
           {data.followUps ? (
             <View className="rounded-2xl bg-amber-50 px-4 py-3">
@@ -225,11 +266,19 @@ export function SavedInsights({ saved, profile }: { saved: SavedJob[]; profile: 
           ) : null}
 
           {/* Cost of living */}
+          <HomeStatePicker value={home} saving={savingHome} onChange={onHomeStateChange} />
           <Section title="Best value after cost of living">
             {data.bestValue.length ? (
               <>
                 {data.bestValue.map((b, i) => (
-                  <View key={`${b.title}-${b.company}-${i}`} className="flex-row items-center py-1.5">
+                  <Pressable
+                    key={b.jobId}
+                    onPress={onOpenJob ? () => onOpenJob(b.jobId) : undefined}
+                    disabled={!onOpenJob}
+                    accessibilityRole={onOpenJob ? 'button' : undefined}
+                    accessibilityLabel={`${b.title} at ${b.company}, about ${usdK(valueOf(b))} at ${home ?? 'US-average'} prices.${onOpenJob ? ' Show this job' : ''}`}
+                    className="min-h-11 flex-row items-center py-1.5 active:opacity-70"
+                  >
                     <Text className="w-5 text-sm font-bold text-brand">{i + 1}</Text>
                     <View className="flex-1">
                       <Text className="text-sm font-semibold text-gray-900" numberOfLines={1}>{b.title}</Text>
@@ -238,7 +287,8 @@ export function SavedInsights({ saved, profile }: { saved: SavedJob[]; profile: 
                       </Text>
                     </View>
                     <Text className="ml-2 text-sm font-bold text-gray-900">{usdK(valueOf(b))}</Text>
-                  </View>
+                    {onOpenJob ? <ChevronRight size={16} color="#9CA3AF" style={{ marginLeft: 4 }} /> : null}
+                  </Pressable>
                 ))}
                 <Text className="mt-1 text-xs text-gray-600">
                   {home ? `Pay at ${home} prices` : 'Pay in US-average dollars'}, using BEA {RPP_YEAR} Regional Price Parities by
@@ -273,6 +323,21 @@ export function SavedInsights({ saved, profile }: { saved: SavedJob[]; profile: 
       ) : null}
     </View>
   );
+}
+
+/** Lays stat tiles out two per row; an odd last tile fills its row. */
+function pairs(tiles: (ReactNode | null)[]): ReactNode {
+  const shown = tiles.filter((t) => t != null);
+  const rows: ReactNode[] = [];
+  for (let i = 0; i < shown.length; i += 2) {
+    rows.push(
+      <View key={i} className="flex-row gap-3">
+        {shown[i]}
+        {shown[i + 1]}
+      </View>,
+    );
+  }
+  return rows;
 }
 
 function Stat({ label, value, caption }: { label: string; value: string; caption: string }) {
