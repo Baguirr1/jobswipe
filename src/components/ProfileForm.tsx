@@ -1,3 +1,5 @@
+import { File } from 'expo-file-system';
+import * as ImagePicker from 'expo-image-picker';
 import { Check, FileUp, Sparkles } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
@@ -5,10 +7,21 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import { HomeStatePicker } from '@/components/HomeStatePicker';
 import { SalaryPresets } from '@/components/SalaryPresets';
 import { SkillSelector } from '@/components/SkillSelector';
-import { Button, Field } from '@/components/ui';
+import { Avatar, Button, Field } from '@/components/ui';
 import { type ProfileDraft, useProfileDraft } from '@/hooks/useProfileDraft';
+import { uploadAvatar } from '@/lib/api';
 import type { ResumeSuggestions } from '@/lib/resumeExtract';
 import type { Profile } from '@/lib/types';
+import { useAuth } from '@/providers/AuthProvider';
+
+const PHOTO_TYPES = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+} as const;
+const MAX_PHOTO_BYTES = 6 * 1024 * 1024;
 
 /** Single-page profile editor (Edit profile, and recruiter onboarding). */
 export function ProfileForm({ profile, submitLabel, onSaved }: {
@@ -17,10 +30,70 @@ export function ProfileForm({ profile, submitLabel, onSaved }: {
   onSaved?: () => void;
 }) {
   const draft = useProfileDraft(profile);
+  const { setProfileLocal } = useAuth();
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const photoAction = profile.avatar_url ? 'Change photo' : 'Add photo';
+
+  const changePhoto = async () => {
+    setPhotoError(null);
+    try {
+      // Open directly from the press so browsers retain user activation.
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.85,
+      });
+      if (result.canceled) return;
+      setUploadingPhoto(true);
+      const asset = result.assets[0];
+      const pickedExtension = (asset.file?.name ?? asset.uri).match(/\.([a-z]+)$/i)?.[1]?.toLowerCase();
+      const mimeType = asset.file?.type || asset.mimeType;
+      const format = Object.entries(PHOTO_TYPES).find(([extension, contentType]) =>
+        mimeType && mimeType !== 'application/octet-stream'
+          ? contentType === mimeType
+          : extension === pickedExtension,
+      );
+      if (!format) throw new Error('Choose a JPG, PNG, WebP or GIF photo.');
+      const [extension, contentType] = format;
+      const file = asset.file ?? new File(asset.uri);
+      if (file.size > MAX_PHOTO_BYTES) throw new Error('Choose a photo that is 6 MB or smaller.');
+      const bytes = await file.arrayBuffer();
+      if (!bytes.byteLength) throw new Error('This photo is empty. Choose another photo.');
+      if (bytes.byteLength > MAX_PHOTO_BYTES) throw new Error('Choose a photo that is 6 MB or smaller.');
+      setProfileLocal(await uploadAvatar(profile.id, bytes, contentType, extension));
+    } catch (error) {
+      setPhotoError(error instanceof Error ? error.message : 'Could not upload your photo. Try again.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
 
   return (
     <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerClassName="px-6 pb-12 pt-4" keyboardShouldPersistTaps="handled">
+        <View className="mb-5">
+          <View className="flex-row items-center gap-4">
+            <Avatar uri={profile.avatar_url} name={draft.fullName} size={72} />
+            <Pressable
+              onPress={changePhoto}
+              disabled={uploadingPhoto || draft.saving}
+              accessibilityRole="button"
+              accessibilityLabel={uploadingPhoto ? 'Uploading profile photo' : photoAction}
+              accessibilityState={{ busy: uploadingPhoto, disabled: uploadingPhoto || draft.saving }}
+              className="min-h-12 flex-row items-center gap-2 rounded-2xl bg-brand-light px-4 py-3 active:opacity-80"
+            >
+              {uploadingPhoto ? <ActivityIndicator color="#6C47FF" /> : null}
+              <Text className="text-base font-semibold text-brand-dark">
+                {uploadingPhoto ? 'Uploading photo…' : photoAction}
+              </Text>
+            </Pressable>
+          </View>
+          {photoError ? (
+            <Text accessibilityRole="alert" className="mt-2 text-sm text-red-700">{photoError}</Text>
+          ) : null}
+        </View>
         <Field label="Full name" value={draft.fullName} onChangeText={draft.setFullName} />
 
         {draft.isCandidate ? (
@@ -76,7 +149,7 @@ export function ProfileForm({ profile, submitLabel, onSaved }: {
           title={submitLabel}
           onPress={() => draft.save(onSaved)}
           loading={draft.saving}
-          disabled={!!draft.firstProblem}
+          disabled={!!draft.firstProblem || uploadingPhoto}
         />
       </ScrollView>
     </KeyboardAvoidingView>
