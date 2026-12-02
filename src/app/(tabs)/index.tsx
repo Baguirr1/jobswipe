@@ -8,18 +8,37 @@ import { EmptyFeed } from '@/components/EmptyFeed';
 import { activeFilterCount, FilterSheet, filterChips, NO_FILTERS } from '@/components/FilterSheet';
 import { JobCardBack, JobCardFront } from '@/components/JobCard';
 import { MatchModal } from '@/components/MatchModal';
+import { RankingNote } from '@/components/RankingNote';
 import { SwipeBackground } from '@/components/SwipeBackground';
 import { SwipeDeck, type SwipeDeckHandle } from '@/components/SwipeDeck';
 import { usePersistedFilters } from '@/hooks/usePersistedFilters';
 import { useSwipeQueue } from '@/hooks/useSwipeQueue';
+import { activeParams, useUserModel } from '@/hooks/useUserModel';
 import { getRecommendedJobs, swipeJob, undoSwipe } from '@/lib/api';
 import { backfillJobEmbeddings, embedMyProfile } from '@/lib/embeddings';
 import { formatPay } from '@/lib/format';
-import type { RecommendedJob, SwipeDirection } from '@/lib/types';
+import { rankByModel, similarityFromPct, type FitPair } from '@/lib/swipeFit';
+import type { Profile, RecommendedJob, SwipeDirection } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 
 const BATCH_SIZE = 20;
+// With the person's own model on, pull a wider pool for it to reorder.
+const MODEL_POOL = 50;
 const getKey = (job: RecommendedJob) => job.id;
+
+/** The (profile, job) pair the per-user model scores; same fields it was trained on. */
+const seekerPair = (me: Profile | null | undefined, job: RecommendedJob): FitPair => ({
+  target_title: me?.target_title ?? null,
+  candidate_skills: me?.skills ?? [],
+  target_salary_min: me?.target_salary_min ?? null,
+  target_salary_max: me?.target_salary_max ?? null,
+  job_title: job.title,
+  job_skills: job.required_skills ?? [],
+  is_remote: job.is_remote,
+  job_salary_min: job.salary_min,
+  job_salary_max: job.salary_max,
+  embedding_similarity: similarityFromPct(job.match_score_percentage),
+});
 
 export default function DiscoverScreen() {
   const { profile } = useAuth();
@@ -28,12 +47,23 @@ export default function DiscoverScreen() {
   const [filters, setFilters] = usePersistedFilters();
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  // Ranked by pgvector cosine distance; already-swiped jobs are excluded server-side.
-  // A new `filters` value changes fetchBatch, which reloads the deck.
-  const fetchBatch = useCallback(
-    () => getRecommendedJobs(candidateId!, BATCH_SIZE, filters),
-    [candidateId, filters],
-  );
+  // Ranked by pgvector cosine distance (gte-small); already-swiped jobs are excluded
+  // server-side. If this person's own swipe model beat gte-small in the nightly
+  // run, it reorders a wider pool instead (ml/build_pipeline.py --per-user).
+  // A new `filters` value or model changes fetchBatch, which reloads the deck.
+  const modelState = useUserModel('seeker', candidateId);
+  const params = filters.sort === 'match' ? activeParams(modelState) : null;
+  // Read at fetch time, so a profile edit doesn't reshuffle the open deck by itself
+  // (saving the profile already re-ranks it, below).
+  const profileRef = useRef(profile);
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
+  const fetchBatch = useCallback(async () => {
+    if (!params) return getRecommendedJobs(candidateId!, BATCH_SIZE, filters);
+    const pool = await getRecommendedJobs(candidateId!, MODEL_POOL, filters);
+    return rankByModel(pool, (job) => seekerPair(profileRef.current, job), params);
+  }, [candidateId, filters, params]);
   // Imported jobs have no recruiter in the app, so a right swipe saves the job
   // for applying on the original site instead of waiting for a match.
   const [savedNotice, setSavedNotice] = useState<{ text: string; toSaved: boolean } | null>(null);
@@ -64,7 +94,9 @@ export default function DiscoverScreen() {
     persist,
     getKey,
     undo,
-    enabled: !!candidateId,
+    // Wait for the model (cached: instant; first time: up to 10 s) so the deck
+    // isn't shown in one order and then reshuffled.
+    enabled: !!candidateId && modelState.state !== 'loading',
   });
 
   // Jobs without a score are missing an embedding (seeded data, or a save where
@@ -162,6 +194,10 @@ export default function DiscoverScreen() {
         </View>
       ) : null}
 
+      {filters.sort === 'match' ? (
+        <RankingNote status={modelState} usingModel={!!params} side="seeker" />
+      ) : null}
+
       {feed.error ? (
         <Pressable onPress={feed.clearError} className="mx-5 mb-2 rounded-xl bg-red-50 px-4 py-3">
           <Text className="text-sm text-red-700">{feed.error}</Text>
@@ -182,7 +218,9 @@ export default function DiscoverScreen() {
         {feed.loading && feed.items.length === 0 ? (
           <View className="flex-1 items-center justify-center">
             <ActivityIndicator size="large" color="#6C47FF" />
-            <Text className="mt-3 text-gray-500">Finding your best matches…</Text>
+            <Text className="mt-3 text-gray-500">
+              {modelState.state === 'loading' ? 'Getting your matches ready…' : 'Finding your best matches…'}
+            </Text>
           </View>
         ) : (
           <SwipeDeck

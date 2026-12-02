@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { clearCachedUserModels } from '@/hooks/useUserModel';
 import { getProfile } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import type { Profile } from '@/lib/types';
@@ -99,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfileLoading(false);
   }, []);
   const signOut = useCallback(async () => {
+    await clearCachedUserModels();
     await supabase.auth.signOut();
   }, []);
 

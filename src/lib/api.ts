@@ -1,3 +1,5 @@
+import { clearCachedUserModels } from '@/hooks/useUserModel';
+
 import { supabase } from './supabase';
 import type {
   ApplicationStage,
@@ -33,7 +35,8 @@ export async function acceptPrivacyStatement(): Promise<void> {
 export async function deleteMyAccount(): Promise<void> {
   unwrap(await supabase.rpc('delete_my_account'));
   // The user no longer exists, so the server-side logout may fail; the local
-  // session is cleared either way.
+  // session (and cached ranking model) is cleared either way.
+  await clearCachedUserModels();
   await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
 }
 
