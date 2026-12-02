@@ -1,7 +1,7 @@
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { Check, FileUp, Sparkles } from 'lucide-react-native';
-import { useState } from 'react';
+import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { HomeStatePicker } from '@/components/HomeStatePicker';
@@ -10,6 +10,7 @@ import { SkillSelector } from '@/components/SkillSelector';
 import { Avatar, Button, Field } from '@/components/ui';
 import { type ProfileDraft, useProfileDraft } from '@/hooks/useProfileDraft';
 import { uploadAvatar } from '@/lib/api';
+import type { ProfileField } from '@/lib/profileFields';
 import type { ResumeSuggestions } from '@/lib/resumeExtract';
 import type { Profile } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
@@ -24,16 +25,53 @@ const PHOTO_TYPES = {
 const MAX_PHOTO_BYTES = 6 * 1024 * 1024;
 
 /** Single-page profile editor (Edit profile, and recruiter onboarding). */
-export function ProfileForm({ profile, submitLabel, onSaved }: {
+export function ProfileForm({ profile, submitLabel, onSaved, initialField }: {
   profile: Profile;
   submitLabel: string;
   onSaved?: () => void;
+  initialField?: ProfileField;
 }) {
   const draft = useProfileDraft(profile);
   const { setProfileLocal } = useAuth();
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const photoAction = profile.avatar_url ? 'Change photo' : 'Add photo';
+  const scrollView = useRef<ComponentRef<typeof ScrollView>>(null);
+  const fieldOffsets = useRef<Partial<Record<ProfileField, number>>>({});
+  const didScroll = useRef(false);
+  const [targetY, setTargetY] = useState<number>();
+  const [highlightedField, setHighlightedField] = useState<ProfileField>();
+
+  useEffect(() => {
+    if (!initialField || targetY === undefined || didScroll.current) return;
+
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      if (!scrollView.current) return;
+      didScroll.current = true;
+      scrollView.current.scrollTo({ y: Math.max(0, targetY - 16), animated: true });
+      setHighlightedField(initialField);
+      timeout = setTimeout(() => setHighlightedField(undefined), 1500);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timeout);
+    };
+  }, [initialField, targetY]);
+
+  const fieldBlock = (field: ProfileField, children: ReactNode) => (
+    <View onLayout={initialField ? ({ nativeEvent }) => {
+      fieldOffsets.current[field] = nativeEvent.layout.y;
+      if (field === initialField && !didScroll.current) {
+        setTargetY(fieldOffsets.current[field]);
+      }
+    } : undefined}>
+      {highlightedField === field ? (
+        <View pointerEvents="none" className="absolute -inset-x-2 -top-2 bottom-1 rounded-2xl border border-brand/25 bg-brand-light/40" />
+      ) : null}
+      {children}
+    </View>
+  );
 
   const changePhoto = async () => {
     setPhotoError(null);
@@ -72,8 +110,8 @@ export function ProfileForm({ profile, submitLabel, onSaved }: {
 
   return (
     <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerClassName="px-6 pb-12 pt-4" keyboardShouldPersistTaps="handled">
-        <View className="mb-5">
+      <ScrollView ref={scrollView} contentContainerClassName="px-6 pb-12 pt-4" keyboardShouldPersistTaps="handled">
+        {fieldBlock('photo', <View className="mb-5">
           <View className="flex-row items-center gap-4">
             <Avatar uri={profile.avatar_url} name={draft.fullName} size={72} />
             <Pressable
@@ -93,53 +131,53 @@ export function ProfileForm({ profile, submitLabel, onSaved }: {
           {photoError ? (
             <Text accessibilityRole="alert" className="mt-2 text-sm text-red-700">{photoError}</Text>
           ) : null}
-        </View>
-        <Field label="Full name" value={draft.fullName} onChangeText={draft.setFullName} />
+        </View>)}
+        {fieldBlock('name', <Field label="Full name" value={draft.fullName} onChangeText={draft.setFullName} />)}
 
         {draft.isCandidate ? (
           <>
-            <Field
+            {fieldBlock('title', <Field
               label="Target job title"
               placeholder="e.g. Senior React Native Engineer"
               value={draft.targetTitle}
               onChangeText={draft.setTargetTitle}
-            />
+            />)}
 
-            <Section title="Your skills">
+            {fieldBlock('skills', <Section title="Your skills">
               <SkillSelector value={draft.skills} onChange={draft.setSkills} />
-            </Section>
+            </Section>)}
 
-            <Section title="Desired salary">
+            {fieldBlock('salary', <Section title="Desired salary">
               <SalaryPresets min={draft.salaryMin} max={draft.salaryMax} onChange={draft.setSalary} />
-            </Section>
+            </Section>)}
 
-            <View className="mb-6">
+            {fieldBlock('home', <View className="mb-6">
               <HomeStatePicker
                 value={draft.homeState}
                 hint="Compares each job’s pay with prices where you live. Only you can see it."
                 onChange={draft.setHomeState}
               />
-            </View>
+            </View>)}
 
-            <Field
+            {fieldBlock('bio', <Field
               label="Short bio"
               placeholder="What are you great at?"
               value={draft.bio}
               onChangeText={draft.setBio}
               multiline
               maxLength={500}
-            />
+            />)}
 
-            <ResumeField draft={draft} />
+            {fieldBlock('resume', <ResumeField draft={draft} />)}
           </>
         ) : (
-          <Field
+          fieldBlock('bio', <Field
             label="About you / your team"
             placeholder="What kind of people are you hiring?"
             value={draft.bio}
             onChangeText={draft.setBio}
             multiline
-          />
+          />)
         )}
 
         {draft.firstProblem ? (
