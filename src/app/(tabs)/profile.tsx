@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Banknote, Camera, Check, ChevronDown, ChevronRight, CircleCheck, FileText, LogOut, Pencil, Plus, ShieldCheck, Sparkles, UserRound } from 'lucide-react-native';
+import { Banknote, Camera, Check, ChevronDown, ChevronRight, CircleCheck, Eye, FileText, LogOut, Pencil, Plus, ShieldCheck, Sparkles, UserRound } from 'lucide-react-native';
 import { type ReactNode, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 
@@ -43,7 +43,12 @@ export default function ProfileScreen() {
           </View>
           <Text accessibilityRole="header" className="mt-4 text-2xl font-extrabold tracking-tight text-gray-900">{profile.full_name || 'Your profile'}</Text>
           <Text className="mt-1 text-base text-gray-600">{isCandidate ? profile.target_title || 'Job seeker' : 'Recruiter'}</Text>
-          {isCandidate ? <JobSearchStatusBadge profile={profile} /> : (
+          {isCandidate ? <>
+            <JobSearchStatusBadge profile={profile} />
+            <Pressable onPress={() => router.push('/profile-preview')} accessibilityRole="button" accessibilityHint="Shows your card the way recruiters see it" className="mt-3 min-h-11 flex-row items-center self-start rounded-2xl border border-purple-100 bg-white px-4 py-2 active:opacity-70">
+              <Eye size={16} color="#4B2BD9" /><Text className="ml-2 text-sm font-semibold text-brand-dark">Preview my card</Text>
+            </Pressable>
+          </> : (
             <View className="mt-4 self-start rounded-full bg-brand-light px-3 py-1.5">
               <Text className="text-xs font-semibold text-brand-dark">Finding great talent</Text>
             </View>
