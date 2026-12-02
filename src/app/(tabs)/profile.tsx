@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
-import { Banknote, Pencil, Sparkles, UserRound } from 'lucide-react-native';
+import { Banknote, CircleCheck, FileText, Pencil, Sparkles, UserRound } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { SwipeBackground } from '@/components/SwipeBackground';
 import { Avatar, Button, Tag } from '@/components/ui';
+import { stateName } from '@/lib/costOfLiving';
 import { formatSalaryRange } from '@/lib/format';
 import { useAuth } from '@/providers/AuthProvider';
 
@@ -44,11 +45,17 @@ export default function ProfileScreen() {
         <ProfileSection title="Skills" icon={<Sparkles size={18} color="#6C47FF" />}>
           {profile.skills.length ? <View className="flex-row flex-wrap">{profile.skills.map((skill) => <Tag key={skill} label={skill} highlighted />)}</View> : <Text className="text-sm leading-5 text-gray-600">Add your skills to help find roles that fit you.</Text>}
         </ProfileSection>
+        <ProfileSection title="Resume" icon={<FileText size={18} color="#6C47FF" />}>
+          <ResumeStatus resumeText={profile.resume_text} />
+        </ProfileSection>
         <ProfileSection title="Job preferences" icon={<Banknote size={18} color="#6C47FF" />}>
           <Text className="text-xs font-semibold uppercase tracking-wider text-gray-500">Target role</Text>
           <Text className="mb-5 mt-1 text-base font-semibold text-gray-900">{profile.target_title || 'Add your preferred role'}</Text>
           <Text className="text-xs font-semibold uppercase tracking-wider text-gray-500">Desired salary</Text>
           <Text className="mt-1 text-xl font-bold text-gray-900">{formatSalaryRange(profile.target_salary_min, profile.target_salary_max)}</Text>
+          <Text className="mt-5 text-xs font-semibold uppercase tracking-wider text-gray-500">Where you live</Text>
+          <Text className="mt-1 text-base font-semibold text-gray-900">{profile.home_state ? stateName(profile.home_state) : 'Add where you live'}</Text>
+          <Text className="mt-1 text-xs text-gray-500">Only you can see this</Text>
         </ProfileSection>
       </> : null}
       <Button title="Privacy statement" variant="secondary" onPress={() => router.push('/privacy')} className="mt-2" />
@@ -61,6 +68,35 @@ export default function ProfileScreen() {
         <Text className="text-sm font-semibold text-red-600">Delete account</Text>
       </Pressable>
     </ScrollView>
+  );
+}
+
+function ResumeStatus({ resumeText }: { resumeText: string | null }) {
+  const text = resumeText?.trim();
+  if (text) {
+    const words = text.split(/\s+/).length;
+    return (
+      <View>
+        <View className="flex-row items-center">
+          <CircleCheck size={18} color="#16A34A" />
+          <Text className="ml-2 text-base font-semibold text-gray-900">Resume added</Text>
+        </View>
+        <Text className="mt-1 text-sm text-gray-500">~{words.toLocaleString()} words · used to rank jobs for you</Text>
+      </View>
+    );
+  }
+  return (
+    <View>
+      <Text className="text-sm leading-5 text-gray-600">No resume yet. Add one to get better job matches.</Text>
+      <Pressable
+        onPress={() => router.push('/profile-edit')}
+        accessibilityRole="button"
+        accessibilityLabel="Add resume"
+        className="mt-1 min-h-11 justify-center self-start active:opacity-60"
+      >
+        <Text className="text-sm font-semibold text-brand-dark">+ Add resume</Text>
+      </Pressable>
+    </View>
   );
 }
 
