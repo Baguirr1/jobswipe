@@ -253,6 +253,13 @@ export default function SavedJobsScreen() {
             <SavedInsights
               saved={saved}
               profile={profile && optimisticHome !== undefined ? { ...profile, home_state: optimisticHome } : profile}
+              onOpenJob={(jobId) => {
+                const s = saved.find((x) => x.job.id === jobId);
+                if (s) {
+                  setSegment(SEGMENT_OF[s.stage]);
+                  setExpanded(jobId);
+                }
+              }}
             />
             <View className="mb-5 flex-row rounded-2xl bg-brand-light p-1.5">
               <SegmentButton label={`To apply (${counts.todo})`} selected={segment === 'todo'} onPress={() => setSegment('todo')} />
