@@ -91,6 +91,7 @@ export default function SavedJobsScreen() {
   // Bumped by every load and every change. A load only applies its result if
   // nothing happened since it started, so a slow refresh can't undo a newer edit.
   const version = useRef(0);
+  const listRef = useRef<FlatList<SavedJob | null>>(null);
   const pendingRef = useRef<{ item: SavedJob; timer: ReturnType<typeof setTimeout> } | null>(null);
   const [pending, setPending] = useState<SavedJob | null>(null);
 
@@ -241,6 +242,12 @@ export default function SavedJobsScreen() {
   return (
     <View className="flex-1 bg-gray-50" style={{ width: '100%', maxWidth: 680, alignSelf: 'center' }}>
       <FlatList<SavedJob | null>
+        ref={listRef}
+        // Rows have varying heights; if the target isn't laid out yet, get close and retry once.
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+          setTimeout(() => listRef.current?.scrollToIndex({ index, viewOffset: 80, animated: true }), 100);
+        }}
         data={[null, ...rows]}
         keyExtractor={(s) => s?.job.id ?? 'segments'}
         stickyHeaderIndices={[1]}
@@ -262,6 +269,16 @@ export default function SavedJobsScreen() {
               homeState={homeState}
               savingHome={savingHome}
               onHomeStateChange={changeHomeState}
+              onOpenJob={(jobId) => {
+                const s = saved.find((x) => x.job.id === jobId);
+                if (!s) return;
+                const target = SEGMENT_OF[s.stage];
+                setSegment(target);
+                setExpanded(jobId);
+                // Row 0 is the pinned segment control, so the card is one further down.
+                const index = saved.filter((x) => SEGMENT_OF[x.stage] === target).findIndex((x) => x.job.id === jobId) + 1;
+                requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewOffset: 80, animated: true }));
+              }}
             />
 
             {error ? (
