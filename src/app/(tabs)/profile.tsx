@@ -59,7 +59,7 @@ export default function ProfileScreen() {
 
       {isCandidate ? <>
         <ProfileSection title="Skills" icon={<Sparkles size={18} color="#6C47FF" />}>
-          {profile.skills.length ? <View className="flex-row flex-wrap">{profile.skills.map((skill) => <Tag key={skill} label={skill} highlighted />)}</View> : <EmptyPrompt label="Add your skills" hint="Skills help find roles that fit you." onPress={() => router.push('/profile-edit')} />}
+          {profile.skills.length ? <SkillList skills={profile.skills} /> : <EmptyPrompt label="Add your skills" hint="Skills help find roles that fit you." onPress={() => router.push('/profile-edit')} />}
         </ProfileSection>
         <ProfileSection title="Resume" icon={<FileText size={18} color="#6C47FF" />}>
           <ResumeStatus resumeText={profile.resume_text} />
@@ -221,6 +221,32 @@ function ResumeStatus({ resumeText }: { resumeText: string | null }) {
     );
   }
   return <EmptyPrompt label="Add your resume" hint="No resume yet. Add one to get better job matches." onPress={() => router.push('/profile-edit')} />;
+}
+
+const SKILL_PREVIEW_COUNT = 8;
+
+function SkillList({ skills }: { skills: string[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const hiddenCount = skills.length - SKILL_PREVIEW_COUNT;
+  const canCollapse = hiddenCount > 0;
+  const visible = canCollapse && !expanded ? skills.slice(0, SKILL_PREVIEW_COUNT) : skills;
+  return (
+    <View className="flex-row flex-wrap">
+      {visible.map((skill) => <Tag key={skill} label={skill} highlighted />)}
+      {canCollapse ? (
+        <Pressable
+          onPress={() => setExpanded((value) => !value)}
+          accessibilityRole="button"
+          accessibilityLabel={expanded ? 'Show fewer skills' : `Show ${hiddenCount} more skills`}
+          accessibilityState={{ expanded }}
+          hitSlop={{ top: 8, bottom: 8 }}
+          className="mb-2 mr-2 rounded-full border border-brand/40 bg-white px-3 py-[5px] active:opacity-70"
+        >
+          <Text className="text-xs font-semibold text-brand">{expanded ? 'Show less' : `+${hiddenCount} more`}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
 }
 
 function ProfileSection({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
