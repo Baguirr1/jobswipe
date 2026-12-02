@@ -9,7 +9,7 @@ import {
   Trash2,
 } from 'lucide-react-native';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { FlatList, Linking, Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
+import { FlatList, Linking, Platform, Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
 
 import { JobDescription } from '@/components/JobDescription';
 import { colForJob, describeRpp, describeVsHome, homeForJob, SavedInsights } from '@/components/SavedInsights';
@@ -277,7 +277,15 @@ export default function SavedJobsScreen() {
                 setExpanded(jobId);
                 // Row 0 is the pinned segment control, so the card is one further down.
                 const index = saved.filter((x) => SEGMENT_OF[x.stage] === target).findIndex((x) => x.job.id === jobId) + 1;
-                requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewOffset: 80, animated: true }));
+                if (Platform.OS === 'web') {
+                  // On web, cells don't re-measure when the Insights panel above them grows, so
+                  // scrollToIndex lands short; scroll the card's own element instead.
+                  requestAnimationFrame(() =>
+                    document.getElementById(`saved-job-${jobId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+                  );
+                } else {
+                  requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewOffset: 80, animated: true }));
+                }
               }}
             />
 
@@ -416,7 +424,8 @@ const SavedJobRow = memo(function SavedJobRow({
   };
 
   return (
-    <View className="rounded-3xl border border-purple-100 bg-white p-5">
+    // nativeID becomes the element id on web, used to scroll a card into view; the margin keeps it below the pinned tabs.
+    <View nativeID={`saved-job-${job.id}`} className="rounded-3xl border border-purple-100 bg-white p-5" style={Platform.OS === 'web' ? ({ scrollMarginTop: 88 } as object) : undefined}>
       <Pressable
         onPress={() => onToggleExpand(job.id)}
         accessibilityRole="button"
