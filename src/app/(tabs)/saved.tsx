@@ -8,7 +8,7 @@ import {
   StickyNote,
   Trash2,
 } from 'lucide-react-native';
-import { memo, useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, Linking, Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
 
 import { JobDescription } from '@/components/JobDescription';
@@ -28,6 +28,11 @@ const UNDO_MS = 5000;
 /** About eight lines of compact description before "Read more". */
 const DESCRIPTION_PREVIEW_HEIGHT = 168;
 const DESCRIPTION_PREVIEW_CHARS = 400;
+// Bands of rising white opacity that fade the clipped description out (no gradient dependency).
+const DESCRIPTION_FADE_BANDS = [0.15, 0.35, 0.55, 0.75, 0.9];
+const DESCRIPTION_FADE_HEIGHT = 40;
+const NO_SKILLS: ReadonlySet<string> = new Set();
+const normalizeSkill = (s: string) => s.trim().toLowerCase();
 
 const SEGMENT_OF: Record<ApplicationStage, Segment> = {
   saved: 'todo',
@@ -70,6 +75,12 @@ export default function SavedJobsScreen() {
   const profileId = profile?.id;
   const [optimisticHome, setOptimisticHome] = useState<string | null | undefined>(undefined);
   const homeState = optimisticHome === undefined ? profile?.home_state ?? null : optimisticHome;
+  // Keyed on the skills' contents so the Set (and the memoized rows) stay stable across profile refreshes.
+  const skillsKey = (profile?.skills ?? []).map(normalizeSkill).filter(Boolean).join('\n');
+  const profileSkills = useMemo<ReadonlySet<string>>(
+    () => (skillsKey ? new Set(skillsKey.split('\n')) : NO_SKILLS),
+    [skillsKey],
+  );
   const [savingHome, setSavingHome] = useState(false);
   const [saved, setSaved] = useState<SavedJob[]>([]);
   const [segment, setSegment] = useState<Segment>('todo');
@@ -286,6 +297,7 @@ export default function SavedJobsScreen() {
             <SavedJobRow
               item={item}
               homeState={homeState}
+              profileSkills={profileSkills}
               expanded={expanded === item.job.id}
               onToggleExpand={toggleExpand}
               onApply={openApply}
@@ -339,6 +351,7 @@ function SegmentButton({ label, selected, onPress }: { label: string; selected: 
 const SavedJobRow = memo(function SavedJobRow({
   item,
   homeState,
+  profileSkills,
   expanded,
   onToggleExpand,
   onApply,
@@ -348,6 +361,7 @@ const SavedJobRow = memo(function SavedJobRow({
 }: {
   item: SavedJob;
   homeState: string | null;
+  profileSkills: ReadonlySet<string>;
   expanded: boolean;
   onToggleExpand: (jobId: string) => void;
   onApply: (url: string) => void;
@@ -398,7 +412,7 @@ const SavedJobRow = memo(function SavedJobRow({
           <Text className="text-base font-bold text-gray-900" numberOfLines={2}>
             {job.title}
           </Text>
-          <Text className="text-sm text-gray-500" numberOfLines={1}>
+          <Text className="text-sm text-gray-500" numberOfLines={2}>
             {job.company_name}
             {where ? ` · ${where}` : ''}
           </Text>
@@ -428,13 +442,23 @@ const SavedJobRow = memo(function SavedJobRow({
           {job.required_skills.length ? (
             <View className="mb-1 flex-row flex-wrap">
               {job.required_skills.map((s) => (
-                <Tag key={s} label={s} />
+                <Tag key={s} label={s} highlighted={profileSkills.has(normalizeSkill(s))} />
               ))}
             </View>
           ) : null}
           {/* Long descriptions start clipped so the card's actions stay in reach. */}
           <View style={fullDescription ? undefined : { maxHeight: DESCRIPTION_PREVIEW_HEIGHT, overflow: 'hidden' }}>
             <JobDescription text={job.description} compact />
+            {!fullDescription && (job.description?.length ?? 0) > DESCRIPTION_PREVIEW_CHARS ? (
+              <View
+                pointerEvents="none"
+                style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: DESCRIPTION_FADE_HEIGHT }}
+              >
+                {DESCRIPTION_FADE_BANDS.map((opacity) => (
+                  <View key={opacity} style={{ flex: 1, backgroundColor: `rgba(255,255,255,${opacity})` }} />
+                ))}
+              </View>
+            ) : null}
           </View>
           <View className="mt-2 flex-row items-center justify-between">
             {(job.description?.length ?? 0) > DESCRIPTION_PREVIEW_CHARS ? (
