@@ -100,7 +100,7 @@ export function ProfileForm({ profile, submitLabel, onSaved, initialField }: {
       const bytes = await file.arrayBuffer();
       if (!bytes.byteLength) throw new Error('This photo is empty. Choose another photo.');
       if (bytes.byteLength > MAX_PHOTO_BYTES) throw new Error('Choose a photo that is 6 MB or smaller.');
-      setProfileLocal(await uploadAvatar(profile.id, bytes, contentType, extension));
+      setProfileLocal(await uploadAvatar(profile.id, bytes, contentType, extension, profile.avatar_url));
     } catch (error) {
       setPhotoError(error instanceof Error ? error.message : 'Could not upload your photo. Try again.');
     } finally {
