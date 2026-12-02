@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Banknote, Pencil, Sparkles, UserRound } from 'lucide-react-native';
+import { Banknote, Camera, Pencil, Sparkles, UserRound } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
@@ -21,9 +21,17 @@ export default function ProfileScreen() {
         </View>
         <View className="px-5 pb-6">
           <View className="-mt-10 flex-row items-end justify-between gap-3">
-            <View className="rounded-full border-4 border-white bg-white">
+            <Pressable
+              onPress={() => router.push('/profile-edit')}
+              accessibilityRole="button"
+              accessibilityLabel="Change profile photo"
+              className="rounded-full border-4 border-white bg-white active:opacity-80"
+            >
               <Avatar uri={profile.avatar_url} name={profile.full_name} size={88} />
-            </View>
+              <View className="absolute bottom-0 right-0 h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-brand">
+                <Camera size={14} color="#fff" />
+              </View>
+            </Pressable>
             <Pressable onPress={() => router.push('/profile-edit')} accessibilityRole="button" accessibilityLabel="Edit profile" className="min-h-12 flex-row items-center rounded-2xl bg-brand-light px-4 py-3">
               <Pencil size={15} color="#4B2BD9" /><Text className="ml-2 text-sm font-semibold text-brand-dark">Edit profile</Text>
             </Pressable>

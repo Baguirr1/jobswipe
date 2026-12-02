@@ -33,6 +33,18 @@ export async function acceptPrivacyStatement(): Promise<void> {
  * clears the session on this device.
  */
 export async function deleteMyAccount(): Promise<void> {
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (!user) throw error ?? new Error('Sign in to delete your account.');
+  const avatars = supabase.storage.from('avatars');
+  // Storage files must be removed through the Storage API before deleting the user.
+  const pageSize = 100;
+  while (true) {
+    const files = unwrap(await avatars.list(user.id, { limit: pageSize }));
+    const paths = files.filter((file) => file.id).map((file) => `${user.id}/${file.name}`);
+    if (!paths.length) break;
+    unwrap(await avatars.remove(paths));
+    if (files.length < pageSize) break;
+  }
   unwrap(await supabase.rpc('delete_my_account'));
   // The user no longer exists, so the server-side logout may fail; the local
   // session (and cached ranking model) is cleared either way.
@@ -66,6 +78,24 @@ export async function updateProfile(userId: string, patch: ProfileUpdate): Promi
   return unwrap(
     await supabase.from('profiles').update(patch).eq('id', userId).select('*').single(),
   );
+}
+
+export async function uploadAvatar(
+  userId: string,
+  bytes: ArrayBuffer,
+  contentType: string,
+  extension: string,
+): Promise<Profile> {
+  const avatars = supabase.storage.from('avatars');
+  const path = `${userId}/${Date.now()}.${extension}`;
+  unwrap(await avatars.upload(path, bytes, { contentType }));
+  const { data: { publicUrl } } = avatars.getPublicUrl(path);
+  try {
+    return await updateProfile(userId, { avatar_url: publicUrl });
+  } catch (error) {
+    await avatars.remove([path]).catch(() => undefined);
+    throw error;
+  }
 }
 
 // ---------- Candidate feed ----------
